@@ -340,7 +340,7 @@ PRTS doesn't let files pile up:
   are deleted 10 minutes after the reply in that chat, whether Claude or the local model
   answered, and any left over after `PRTS_INBOX_KEEP_MINUTES` (default 60; `0` keeps them).
 - **Saved narrator chats** in `logs/chat-logs/` (one per narrator restart, with the Discord
-  messages) are kept by default; set `PRTS_CHAT_LOGS_KEEP_DAYS` to delete them after that many days.
+  messages) are deleted after `PRTS_CHAT_LOGS_KEEP_DAYS` days (default 90; `0` keeps them).
 - **Logs**: any `logs/*.log` over 5 MB is cut to its last 1 MB. On Windows, `bot.log` and
   `llama.log` become `bot.old.log` / `llama.old.log` at the next restart once they pass 10 MB.
 - **Token warning**: Discord reports how many gateway logins a token has left each day. PRTS
