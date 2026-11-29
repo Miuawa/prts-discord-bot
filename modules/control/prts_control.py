@@ -122,6 +122,7 @@ class Systemd:
     backup_hint = "Run linux/backup.sh now (prts-backup.service)"
     nightly_hint = "Back up every night at 03:30 (prts-backup.timer)"
     not_installed = "not installed (run linux/install.sh)"
+    backup_id = BACKUP_TIMER
 
     @staticmethod
     def systemctl(*args, timeout=5):
@@ -273,6 +274,7 @@ class WindowsScripts:
     backup_hint = "Run windows\\backup.ps1 now"
     nightly_hint = "Back up every night at 03:30 (scheduled task \"PRTS bot backup\")"
     not_installed = "windows\\backup.ps1 is missing"
+    backup_id = BACKUP_TASK
     PENDING_S = 45  # how long "Starting..." / "Stopping..." may show before it counts as failed
 
     def __init__(self, procs_fn=processes):
@@ -475,7 +477,7 @@ def print_status():
         print(f"{s['label']:<16} {s['unit']:<24} {a:<12} {'starts on login' if e else 'manual'}")
     b = BACKEND.backup_info()
     if b["installed"]:
-        print(f"{'Backups':<16} {'':<24} {b['summary']}")
+        print(f"{'Backups':<16} {BACKEND.backup_id:<24} {b['summary']}")
     print(f"{'Registry':<16} {'':<24} {registry(bot_on)[0]}")
 
 
