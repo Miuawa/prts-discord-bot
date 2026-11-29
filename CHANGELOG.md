@@ -1,5 +1,33 @@
 # Changelog
 
+## 0.2.4 (unreleased)
+
+### New
+- One copy at a time, across devices (`src/instance.ts`). A pinned Terminal Registry message in
+  the owner's DMs says "PRTS is running on *device*". A copy started on another device asks
+  there (Run on B / Keep on A, owner only) instead of answering every command twice;
+  `--takeover`, `takeover-bot.bat`, `takeover.sh` or PRTS Control switch without asking. Exit
+  code 4 = runs on another device (no restart). Settings: `PRTS_DUPLICATE`,
+  `PRTS_INSTANCE_NAME`, `PRTS_INSTANCE_CHANNEL`, `PRTS_OWNER_ID`. `/status` shows the device.
+- PRTS Control for Windows: the same app as on Linux (one shared `modules/control/prts_control.py`,
+  same window, tray, menu and log viewer), driving the `windows\` scripts. Both get a Terminal
+  registry row with Take over. Windows backups: `windows\backup.ps1` and the Nightly box
+  (scheduled task "PRTS bot backup").
+- PRTS Control on Windows has every Linux feature: the Local model row starts llama-server
+  (`windows\start-llama.ps1` / `stop-llama.ps1`, same `LLAMA_*` settings as Linux), the narrator
+  has Logs (`logs\narrator.log` plus its helpers), the Nightly backup task runs hidden and
+  catches up after the PC was off (`backup.ps1 -Install` / `-Uninstall`), the task state is read
+  in any Windows language, and the logo becomes the shortcut and taskbar icon.
+
+### Security
+- Login watch: a DM alert when the token logs in somewhere PRTS didn't start.
+- Double answers from an old copy (Discord 40060) trigger an "Unregistered terminal" DM.
+- Secrets are redacted from every log line (token, bridge key, `*_KEY`/`*_TOKEN`/`*_SECRET`
+  settings, anything shaped like a bot token).
+- The bridge refuses browser requests (`Origin` header) and logs refused connections.
+- `windows\stop-bot.bat` stops the bot cleanly through the bridge (`POST /shutdown` with the key)
+  before force-stopping it.
+
 ## 0.2.3 (2026-11-28)
 
 ### New

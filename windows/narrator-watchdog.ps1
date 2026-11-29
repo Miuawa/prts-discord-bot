@@ -19,4 +19,5 @@ if (((Get-Date) - (Get-Item $wanted).LastWriteTime).TotalSeconds -lt 120) { exit
 Get-CimInstance Win32_Process | Where-Object { $_.Name -eq 'cmd.exe' -and $_.CommandLine -like '*start-narrator.bat*' } |
   ForEach-Object { taskkill.exe /PID $_.ProcessId /T /F | Out-Null }
 Start-Sleep -Seconds 3
+Add-Content -Path (Join-Path $root 'logs\narrator.log') -Value "$(Get-Date -Format 'yyyy-MM-dd HH:mm:ss') [PRTS] Warning: the narrator was not running; the watchdog reopens it"
 Start-Process -FilePath (Join-Path $PSScriptRoot 'start-narrator.bat') -WorkingDirectory $root

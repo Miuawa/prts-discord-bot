@@ -17,6 +17,10 @@ services:
     build: .
     image: prts-bot:local
     container_name: prts-bot
+    # The name this copy shows in the terminal registry (only one PRTS may run at
+    # a time, across computers). Fixed, so a rebuilt container counts as the same
+    # install and takes its own lock back instead of asking in Discord.
+    hostname: ${PRTS_INSTANCE_NAME:-prts-docker}
     init: true
     restart: unless-stopped
     # Run as you, so files the bot writes in the mounted folders stay yours.

@@ -1,6 +1,7 @@
 # PRTS Control (desktop module)
 
-A tray icon and a small window to switch the PRTS services on and off on a Linux desktop,
+A tray icon and a small window to switch the PRTS services on and off on a Linux desktop
+(for Windows, see [Windows](#windows)),
 without a terminal. It is a desktop tool, not part of the Discord bot: it has no bot code,
 needs no `PRTS_MODULES` entry, and works whether or not other modules are enabled.
 
@@ -36,7 +37,7 @@ That image is copyright Hypergryph Network Technology Co., Ltd. It is not part o
 project and is not covered by this repo's license. It's for your own personal use; see the
 official [Terms and Conditions of Re-creation](https://www.arknights.global/fankit/guidelines)
 before using it anywhere public. The file name is gitignored so it never gets committed.
-- `prts_control.py --status` prints the states (and the backup state) in a terminal and exits (no window).
+- `prts_control.py --status` prints the states (and the backup and registry state) in a terminal and exits (no window).
 
 By default it controls the units from `linux/install.sh`: `llama-server.service` (local model),
 `prts-bot.service` (the Discord bot) and `prts-narrator.service` (the Claude Code narrator).
@@ -87,8 +88,43 @@ points it at another list.
 
 ## Windows
 
-There is no Windows version. Use `windows\start-bot.bat`, `windows\stop-bot.bat`,
-`windows\start-narrator.bat` and `windows\stop-narrator.bat` instead.
+The same app runs on Windows: one program (`modules/control/prts_control.py`), the same window,
+tray icon, menu, buttons and log viewer. Only the part underneath differs:
+
+| | Linux | Windows |
+|---|---|---|
+| Start / Stop | `systemctl --user` | the `windows\` scripts (`start-llama.ps1` / `stop-llama.ps1`, `start-bot.bat` hidden / `stop-bot.ps1`, `start-narrator.bat` in its window / `stop-narrator.bat`) |
+| Running? | systemd unit state | the process's command line (`match` in services.json) |
+| Start on login | `systemctl --user enable` | a `PRTS <name>.cmd` in your Startup folder |
+| Logs | the journal | log files (`logs\llama.log`, `logs\bot.log`, `logs\narrator.log` + the narrator helpers' logs, `logs\backup.log`); levels by keywords (error/failed = red, warn = yellow) |
+| Terminal | opens `tmux attach` in a terminal | brings the narrator's window to the front |
+| Backups | `linux/backup.sh`, `prts-backup.timer` | `windows\backup.ps1` (zip in `%USERPROFILE%\PRTS-backups\bot`, newest 7), scheduled task "PRTS bot backup" at 03:30, hidden, catching up after the PC was off (the Nightly box, `backup.ps1 -Install` / `-Uninstall`) |
+| App icon | the logo in the app menu entry | the logo as the Start menu / Startup shortcut icon (`install.ps1` turns it into `%APPDATA%\prts-control\prts-control.ico`) and in the taskbar |
+| Take over | `linux/takeover.sh` | `windows\takeover-bot.bat` |
+
+The **Terminal registry** row (both systems) shows "PRTS is running on *device name*" (this
+device, or another one), turns yellow while PRTS runs elsewhere or this device waits for your
+answer in Discord, and enables **Take over**. See the main README, "One copy at a time".
+
+The Local model row runs `windows\start-llama.ps1`: llama.cpp's `llama-server.exe` (from PATH,
+`winget install llama.cpp`, or `LLAMA_SERVER` in `.env`) with the same `.env` settings as the
+Linux unit (`LLAMA_MODEL`, `LLAMA_HOST`, `LLAMA_PORT`, `LLAMA_ARGS`), restarted after a crash.
+Without llama.cpp or `LLAMA_MODEL` it shows Failed and `logs\llama.log` says why. The narrator's
+Logs show when it started and stopped (`logs\narrator.log`) plus the auto-accept and daily
+restart helpers; its own screen is the window that Terminal brings to the front.
+
+Install (Python 3.10+ from python.org or `winget install -e --id Python.Python.3.12`):
+
+```powershell
+powershell -ExecutionPolicy Bypass -File modules\control\windows\install.ps1               # Start menu + start at login
+powershell -ExecutionPolicy Bypass -File modules\control\windows\install.ps1 -NoAutostart  # Start menu only
+powershell -ExecutionPolicy Bypass -File modules\control\windows\install.ps1 -Uninstall
+```
+
+It installs PyQt6 for your user if needed. `py modules\control\windows\prts_control.py --status`
+prints the states. To change the list, copy `modules\control\windows\services.json` to
+`%APPDATA%\prts-control\services.json` and edit it (each entry: `unit`, `label`, `match`,
+`start`, `stop`, optional `log`, `terminal`, `confirm_stop`; the file explains them).
 
 ## Troubleshooting
 

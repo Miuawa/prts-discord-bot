@@ -110,6 +110,12 @@ Things Docker itself doesn't protect against:
 
 - **The container restarts and the log says the bridge port is in use, or `docker compose up`
   says the port is already allocated:** the systemd bot (or another copy) is running. Stop it.
+- **The log says "not starting: PRTS is running on ..." (exit code 4):** PRTS runs on another
+  device (see "One copy at a time" in the main README). Answer the card in your Discord DMs, or
+  set `PRTS_DUPLICATE=takeover`. Docker restarts the container anyway; after "Keep", it stays
+  quiet for an hour instead of asking again. The container's device name is fixed
+  (`hostname:` in `compose.yaml`, `PRTS_INSTANCE_NAME`), so a rebuilt container counts as the
+  same install.
 - **Permission denied on `cache/`, `data/` or the state folder:** `PRTS_UID` / `PRTS_GID`
   don't match the owner of those folders. Set them to your `id -u` / `id -g`.
 - **The narrator can't connect:** check `curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:47823/`

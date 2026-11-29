@@ -175,7 +175,7 @@ export const HELP: HelpEntry[] = [
     short: 'Is the narrative core online?',
     usage: '/status',
     detail:
-      'Shows whether the Claude Code narrator is connected, when the AI last replied, how many requests are waiting and the bot uptime. Only you can see the answer. It also shows which AI answers /prts and each module, and whether it can be reached.',
+      'Shows whether the Claude Code narrator is connected, when the AI last replied, how many requests are waiting, the bot uptime and which device PRTS is running on. Only you can see the answer. It also shows which AI answers /prts and each module, and whether it can be reached.',
     examples: ['/status'],
   },
   {

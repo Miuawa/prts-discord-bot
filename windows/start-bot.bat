@@ -15,11 +15,17 @@ echo [PRTS] Bot launcher started %date% %time% > "%ROOT%\logs\bot.log"
 :loop
 call :running && exit /b
 bun src\bot.ts >> "%ROOT%\logs\bot.log" 2>&1
-if %errorlevel%==3 (
+set CODE=%errorlevel%
+if %CODE%==3 (
   echo [PRTS] Another PRTS bot is already running. Exiting. >> "%ROOT%\logs\bot.log"
   exit /b
 )
-echo [PRTS] Bot stopped (code %errorlevel%). Restarting in 10 seconds... >> "%ROOT%\logs\bot.log"
+rem 4 = PRTS is running on another device now (kept there, or switched there): no restart.
+if %CODE%==4 (
+  echo [PRTS] PRTS is running on another device ^(named in the line above^). Exiting. >> "%ROOT%\logs\bot.log"
+  exit /b
+)
+echo [PRTS] Bot stopped (code %CODE%). Restarting in 10 seconds... >> "%ROOT%\logs\bot.log"
 timeout /t 10 /nobreak >nul
 goto loop
 

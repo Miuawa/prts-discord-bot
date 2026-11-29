@@ -1,0 +1,38 @@
+{
+  "_comment": "Services shown in PRTS Control on Windows, in start order (the same app and window as on Linux). 'unit' is the row's id. 'match' = process name + words its command line must contain (how PRTS Control sees it running). 'start'/'stop' = hidden:<file.bat> (no window), console:<file.bat> (in a console window), ps:<file.ps1> (PowerShell, hidden), or any command; paths are relative to the repository. 'log' = a log file (or a list of them) for the Logs button. 'terminal' = the window title the Terminal button brings to the front. 'confirm_stop' asks before stopping. Copy this file to %APPDATA%\\prts-control\\services.json to change it without editing the repo.",
+  "services": [
+    {
+      "unit": "llama-server",
+      "label": "Local model",
+      "detail": "llama-server, for the openai-compatible backend (LLAMA_MODEL in .env)",
+      "match": ["llama-server"],
+      "start": "ps:windows\\start-llama.ps1",
+      "stop": "ps:windows\\stop-llama.ps1",
+      "when_off": "Backends set to openai-compatible (or auto, while Claude is off) get no answers from the local model. Frees its GPU memory.",
+      "log": "logs\\llama.log"
+    },
+    {
+      "unit": "prts-bot",
+      "label": "Discord bot",
+      "detail": "Discord login, slash commands, music",
+      "match": ["bun", "bot.ts"],
+      "start": "hidden:windows\\start-bot.bat",
+      "stop": "ps:windows\\stop-bot.ps1",
+      "log": "logs\\bot.log",
+      "confirm_stop": true,
+      "when_off": "PRTS is offline on Discord: no slash commands, no music, no replies at all."
+    },
+    {
+      "unit": "prts-narrator",
+      "label": "Claude narrator",
+      "detail": "Claude Code session for the claude-code backend",
+      "match": ["cmd.exe", "start-narrator.bat"],
+      "start": "console:windows\\start-narrator.bat",
+      "stop": "hidden:windows\\stop-narrator.bat",
+      "log": ["logs\\narrator.log", "logs\\auto-accept.log", "logs\\daily-restart.log"],
+      "when_off": "Backends set to claude-code get an offline notice; with auto, the fallback model answers instead (if it is running).",
+      "terminal": "PRTS - Discord narrator",
+      "terminal_hint": "Brings the narrator's Claude Code window to the front. Anything you type there goes to the narrator."
+    }
+  ]
+}
