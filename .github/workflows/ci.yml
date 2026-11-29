@@ -19,7 +19,7 @@ jobs:
       - run: bun install --frozen-lockfile
       - run: bun x tsc --noEmit
       - run: bun x biome format .
-      - run: python3 -I -m py_compile modules/control/linux/prts_control.py modules/control/windows/prts_control.py && bash -n linux/*.sh modules/*/linux/*.sh
+      - run: python3 -I -m py_compile modules/control/prts_control.py modules/control/linux/prts_control.py modules/control/windows/prts_control.py && bash -n linux/*.sh modules/*/linux/*.sh
       - run: bun test
         env:
           PRTS_NO_SHEET_REFRESH: '1'

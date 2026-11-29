@@ -9,8 +9,10 @@
   `--takeover`, `takeover-bot.bat`, `takeover.sh` or PRTS Control switch without asking. Exit
   code 4 = runs on another device (no restart). Settings: `PRTS_DUPLICATE`,
   `PRTS_INSTANCE_NAME`, `PRTS_INSTANCE_CHANNEL`, `PRTS_OWNER_ID`. `/status` shows the device.
-- PRTS Control for Windows (`modules/control/windows/`): tray icon, start/stop, start on login,
-  live log, and the registry with Take over.
+- PRTS Control for Windows: the same app as on Linux (one shared `modules/control/prts_control.py`,
+  same window, tray, menu and log viewer), driving the `windows\` scripts. Both get a Terminal
+  registry row with Take over. Windows backups: `windows\backup.ps1` and the Nightly box
+  (scheduled task "PRTS bot backup").
 
 ### Security
 - Login watch: a DM alert when the token logs in somewhere PRTS didn't start.

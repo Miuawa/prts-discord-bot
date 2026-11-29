@@ -37,7 +37,7 @@ That image is copyright Hypergryph Network Technology Co., Ltd. It is not part o
 project and is not covered by this repo's license. It's for your own personal use; see the
 official [Terms and Conditions of Re-creation](https://www.arknights.global/fankit/guidelines)
 before using it anywhere public. The file name is gitignored so it never gets committed.
-- `prts_control.py --status` prints the states (and the backup state) in a terminal and exits (no window).
+- `prts_control.py --status` prints the states (and the backup and registry state) in a terminal and exits (no window).
 
 By default it controls the units from `linux/install.sh`: `llama-server.service` (local model),
 `prts-bot.service` (the Discord bot) and `prts-narrator.service` (the Claude Code narrator).
@@ -88,19 +88,26 @@ points it at another list.
 
 ## Windows
 
-`modules/control/windows/prts_control.py` is the Windows version. It drives the scripts in
-`windows\` instead of systemd:
+The same app runs on Windows: one program (`modules/control/prts_control.py`), the same window,
+tray icon, menu, buttons and log viewer. Only the part underneath differs:
 
-- **Discord bot** (`start-bot.bat` hidden / `stop-bot.ps1`) with **Logs** (a live view of
-  `logs\bot.log`), and **Claude narrator** (`start-narrator.bat` in its window /
-  `stop-narrator.bat`).
-- **Start on login** puts a small `PRTS <name>.cmd` in your Startup folder (untick to remove it).
-- **Terminal registry** row: "PRTS is running on *device name*" (this device, or another one),
-  a warning while this device waits for your answer in Discord, and **Take over**
-  (`takeover-bot.bat`). See the main README, "One copy at a time".
-- Tray color: green = all running, yellow = some running or PRTS runs on another device,
-  red = all off. The optional logo works the same (`modules\control\linux\prts-logo.png` or
-  `PRTS_CONTROL_ICON`). There is no Backups row on Windows.
+| | Linux | Windows |
+|---|---|---|
+| Start / Stop | `systemctl --user` | the `windows\` scripts (`start-bot.bat` hidden, `stop-bot.ps1`, `start-narrator.bat` in its window, `stop-narrator.bat`) |
+| Running? | systemd unit state | the process's command line (`match` in services.json) |
+| Start on login | `systemctl --user enable` | a `PRTS <name>.cmd` in your Startup folder |
+| Logs | the journal | log files (`logs\bot.log`); levels by keywords (error/failed = red, warn = yellow) |
+| Terminal | opens `tmux attach` in a terminal | brings the narrator's window to the front |
+| Backups | `linux/backup.sh`, `prts-backup.timer` | `windows\backup.ps1` (zip in `%USERPROFILE%\PRTS-backups\bot`, newest 7), scheduled task "PRTS bot backup" at 03:30 (the Nightly box) |
+| Take over | `linux/takeover.sh` | `windows\takeover-bot.bat` |
+
+The **Terminal registry** row (both systems) shows "PRTS is running on *device name*" (this
+device, or another one), turns yellow while PRTS runs elsewhere or this device waits for your
+answer in Discord, and enables **Take over**. See the main README, "One copy at a time".
+
+The Local model row has no start command on Windows until you add one (`"start"` in
+services.json, for example `"C:\\llama\\start.bat"`). The narrator has no log
+file on Windows (it runs in its own window), so its Logs button is off.
 
 Install (Python 3.10+ from python.org or `winget install -e --id Python.Python.3.12`):
 
@@ -110,10 +117,10 @@ powershell -ExecutionPolicy Bypass -File modules\control\windows\install.ps1 -No
 powershell -ExecutionPolicy Bypass -File modules\control\windows\install.ps1 -Uninstall
 ```
 
-It installs PyQt6 for your user if needed. `prts_control.py --status` prints the states.
-To change the list, copy `modules\control\windows\services.json` to
-`%APPDATA%\prts-control\services.json` and edit it (each entry: `match`, `start`, `stop`,
-optional `log`; the file explains them).
+It installs PyQt6 for your user if needed. `py modules\control\windows\prts_control.py --status`
+prints the states. To change the list, copy `modules\control\windows\services.json` to
+`%APPDATA%\prts-control\services.json` and edit it (each entry: `unit`, `label`, `match`,
+`start`, `stop`, optional `log`, `terminal`, `confirm_stop`; the file explains them).
 
 ## Troubleshooting
 
