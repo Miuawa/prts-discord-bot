@@ -2,7 +2,7 @@ import { expect, test } from 'bun:test'
 import { mkdtempSync, writeFileSync, existsSync, utimesSync, readdirSync } from 'fs'
 import { join } from 'path'
 import { tmpdir } from 'os'
-import { InboxCleaner, keepMs, AFTER_REPLY_MS } from '../src/inbox.ts'
+import { InboxCleaner, keepMs, readCleanup, AFTER_REPLY_MS } from '../src/inbox.ts'
 
 function setup(maxAgeMs = 60 * 60_000) {
   const dir = mkdtempSync(join(tmpdir(), 'prts-inbox-'))
@@ -87,9 +87,20 @@ test('never deletes outside the inbox', () => {
   expect(existsSync(outside)).toBe(true)
 })
 
+const NONE = join(tmpdir(), 'prts-no-such-cleanup.json')
+
 test('PRTS_INBOX_KEEP_MINUTES', () => {
-  expect(keepMs({})).toBe(3_600_000)
-  expect(keepMs({ PRTS_INBOX_KEEP_MINUTES: '15' })).toBe(900_000)
-  expect(keepMs({ PRTS_INBOX_KEEP_MINUTES: '0' })).toBe(0)
-  expect(keepMs({ PRTS_INBOX_KEEP_MINUTES: 'soon' })).toBe(3_600_000)
+  expect(keepMs({}, NONE)).toBe(3_600_000)
+  expect(keepMs({ PRTS_INBOX_KEEP_MINUTES: '15' }, NONE)).toBe(900_000)
+  expect(keepMs({ PRTS_INBOX_KEEP_MINUTES: '0' }, NONE)).toBe(0)
+  expect(keepMs({ PRTS_INBOX_KEEP_MINUTES: 'soon' }, NONE)).toBe(3_600_000)
+})
+
+test('PRTS Control choices apply unless .env sets them', () => {
+  const file = join(mkdtempSync(join(tmpdir(), 'prts-cleanup-')), 'cleanup.json')
+  writeFileSync(file, JSON.stringify({ inboxMinutes: 1440, chatLogDays: 0 }))
+  expect(readCleanup({}, file)).toEqual({ inboxMinutes: 1440, chatLogDays: 0 })
+  expect(readCleanup({ PRTS_CHAT_LOGS_KEEP_DAYS: '30' }, file)).toEqual({ inboxMinutes: 1440, chatLogDays: 30 })
+  writeFileSync(file, '{broken')
+  expect(readCleanup({}, file)).toEqual({ inboxMinutes: 60, chatLogDays: 90 })
 })

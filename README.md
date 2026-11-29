@@ -334,13 +334,17 @@ as many devices as you like (a desktop, a laptop, a server); only one runs at a 
 
 ## Clean-up
 
-PRTS doesn't let files pile up:
+PRTS doesn't let files pile up. Choose the times in PRTS Control's **Clean-up** row (two
+dropdowns, saved in `cache/cleanup.json`, applied within 10 minutes without a restart), or set
+them in `.env`, which wins over PRTS Control:
 
 - **Attachments** (pictures, GIFs, files people send, saved in `inbox/` so Claude can open them)
   are deleted 10 minutes after the reply in that chat, whether Claude or the local model
-  answered, and any left over after `PRTS_INBOX_KEEP_MINUTES` (default 60; `0` keeps them).
+  answered, and any left over after 1 hour (`PRTS_INBOX_KEEP_MINUTES`, default 60; Keep all / `0`
+  turns both off).
 - **Saved narrator chats** in `logs/chat-logs/` (one per narrator restart, with the Discord
-  messages) are deleted after `PRTS_CHAT_LOGS_KEEP_DAYS` days (default 90; `0` keeps them).
+  messages) are deleted after 90 days (`PRTS_CHAT_LOGS_KEEP_DAYS`; Keep all / `0` keeps them).
+  Your story logs are never deleted.
 - **Logs**: any `logs/*.log` over 5 MB is cut to its last 1 MB. On Windows, `bot.log` and
   `llama.log` become `bot.old.log` / `llama.old.log` at the next restart once they pass 10 MB.
 - **Token warning**: Discord reports how many gateway logins a token has left each day. PRTS

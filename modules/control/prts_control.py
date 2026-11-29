@@ -114,6 +114,56 @@ def read_json(path):
         return None
 
 
+# ───────────────────────────── Clean-up choices ─────────────────────────────
+# The bot reads cache/cleanup.json at every sweep (src/inbox.ts, src/logs.ts), so a change
+# applies within 10 minutes without a restart. PRTS_INBOX_KEEP_MINUTES and
+# PRTS_CHAT_LOGS_KEEP_DAYS in the bot's .env win over this file. 0 = keep everything.
+CACHE_DIR = Path(os.environ["PRTS_CACHE_DIR"]) if os.environ.get("PRTS_CACHE_DIR") else ROOT / "cache"
+CLEANUP_FILE = CACHE_DIR / "cleanup.json"
+CLEANUP_DEFAULTS = {"inboxMinutes": 60, "chatLogDays": 90}
+INBOX_CHOICES = [(60, "1 hour"), (1440, "1 day"), (10080, "1 week"), (0, "Keep all")]
+CHAT_CHOICES = [(30, "30 days"), (90, "90 days"), (365, "1 year"), (0, "Keep all")]
+
+
+def read_cleanup():
+    f = read_json(CLEANUP_FILE) or {}
+    out = dict(CLEANUP_DEFAULTS)
+    for k in out:
+        v = f.get(k)
+        if isinstance(v, (int, float)) and v >= 0:
+            out[k] = int(v)
+    return out
+
+
+def write_cleanup(key, value):
+    c = read_cleanup()
+    c[key] = int(value)
+    CLEANUP_FILE.parent.mkdir(parents=True, exist_ok=True)
+    tmp = CLEANUP_FILE.with_suffix(".tmp")
+    tmp.write_text(json.dumps(c, indent=1) + "\n", encoding="utf-8")
+    os.replace(tmp, CLEANUP_FILE)
+    return c
+
+
+def span_text(minutes):
+    if minutes % 10080 == 0:
+        n, unit = minutes // 10080, "week"
+    elif minutes % 1440 == 0:
+        n, unit = minutes // 1440, "day"
+    elif minutes % 60 == 0:
+        n, unit = minutes // 60, "hour"
+    else:
+        n, unit = minutes, "minute"
+    return f"{n} {unit}{'' if n == 1 else 's'}"
+
+
+def cleanup_summary(c):
+    files = (f"attachments 10 min after the reply, {span_text(c['inboxMinutes'])} at most"
+             if c["inboxMinutes"] else "attachments kept")
+    chats = f"saved chats after {span_text(c['chatLogDays'] * 1440)}" if c["chatLogDays"] else "saved chats kept"
+    return f"Deletes {files} · {chats}"
+
+
 # ───────────────────────────── Linux: systemd ─────────────────────────────
 class Systemd:
     name = "systemd"
@@ -482,6 +532,7 @@ def print_status():
     if b["installed"]:
         print(f"{'Backups':<16} {BACKEND.backup_id:<24} {b['summary']}")
     print(f"{'Registry':<16} {'':<24} {registry(bot_on)[0]}")
+    print(f"{'Clean-up':<16} {'cache/cleanup.json':<24} {cleanup_summary(read_cleanup())}")
 
 
 if __name__ == "__main__" and "--status" in sys.argv:
@@ -839,6 +890,23 @@ class Window(QWidget):
         grid.addWidget(self.backup_now, r, 3)
         for c, w in ((4, self.backup_login), (5, backup_logs), (6, self.backup_folder)):
             grid.addWidget(w, r, c)
+        # Clean-up: how long attachments and saved chats are kept (cache/cleanup.json).
+        r += 1
+        clean_dot = QLabel()
+        clean_dot.setPixmap(dot_icon(GREEN, 18).pixmap(18, 18))
+        self.clean_name = QLabel()
+        self.clean_name.setWordWrap(True)
+        self.inbox_keep = self.choice_box("Attachments", INBOX_CHOICES, "inboxMinutes",
+                                          "Pictures and files people send PRTS (inbox). They are deleted 10 minutes after the reply,\n"
+                                          "and at the latest after this time. Keep all turns both off.")
+        self.chat_keep = self.choice_box("Saved chats", CHAT_CHOICES, "chatLogDays",
+                                         "Narrator chats saved at each restart (logs/chat-logs, with the Discord messages).\n"
+                                         "Deleted after this many days. Your story logs are never deleted.")
+        grid.addWidget(clean_dot, r, 0)
+        grid.addWidget(self.clean_name, r, 1, 1, 2)
+        grid.addWidget(self.inbox_keep, r, 3, 1, 2)
+        grid.addWidget(self.chat_keep, r, 5, 1, 2)
+        self.show_cleanup()
         grid.setColumnStretch(1, 1)
         outer.addLayout(grid)
         line = QFrame()
@@ -864,6 +932,38 @@ class Window(QWidget):
         bar.addWidget(close)
         outer.addLayout(bar)
         self.setMinimumWidth(720)
+
+    def choice_box(self, label, choices, key, tip):
+        box = QComboBox()
+        box.setToolTip(tip)
+        box.setProperty("label", label)
+        box.setProperty("choices", choices)
+        box.activated.connect(lambda i, box=box, key=key: self.pick(box, key))
+        return box
+
+    def pick(self, box, key):
+        value = box.currentData()
+        try:
+            write_cleanup(key, value)
+        except OSError as e:
+            QMessageBox.warning(self, "PRTS Control", f"Could not save the clean-up choice: {e}")
+        self.show_cleanup()
+
+    def show_cleanup(self):
+        c = read_cleanup()
+        for box, key in ((self.inbox_keep, "inboxMinutes"), (self.chat_keep, "chatLogDays")):
+            label, choices = box.property("label"), list(box.property("choices"))
+            value = c[key]
+            if value not in [v for v, _ in choices]:
+                # A value set by hand in cleanup.json: show it too.
+                choices.append((value, span_text(value if key == "inboxMinutes" else value * 1440)))
+            box.blockSignals(True)
+            box.clear()
+            for v, text in choices:
+                box.addItem(f"{label}: {text}", v)
+            box.setCurrentIndex([v for v, _ in choices].index(value))
+            box.blockSignals(False)
+        self.clean_name.setText(f"<b>Clean-up</b><br><span style='color:gray'>{cleanup_summary(c)}</span>")
 
     def refresh(self, states):
         notes = []
