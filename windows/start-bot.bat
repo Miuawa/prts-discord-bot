@@ -22,7 +22,7 @@ if %CODE%==3 (
 )
 rem 4 = PRTS is running on another device now (kept there, or switched there): no restart.
 if %CODE%==4 (
-  echo [PRTS] PRTS is running on another device (named in the line above). Exiting. >> "%ROOT%\logs\bot.log"
+  echo [PRTS] PRTS is running on another device ^(named in the line above^). Exiting. >> "%ROOT%\logs\bot.log"
   exit /b
 )
 echo [PRTS] Bot stopped (code %CODE%). Restarting in 10 seconds... >> "%ROOT%\logs\bot.log"
