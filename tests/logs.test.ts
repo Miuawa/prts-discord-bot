@@ -11,10 +11,9 @@ test('old saved chats go, recent ones stay', () => {
   const fresh = join(dir, 'chat-logs', 'chat-new.md')
   writeFileSync(old, 'x')
   writeFileSync(fresh, 'x')
-  const past = (Date.now() - 20 * 86_400_000) / 1000
+  const past = (Date.now() - 100 * 86_400_000) / 1000
   utimesSync(old, past, past)
-  expect(cleanLogs(dir).chats).toBe(0) // kept by default
-  expect(cleanLogs(dir, { days: 14 }).chats).toBe(1)
+  expect(cleanLogs(dir).chats).toBe(1) // older than 90 days
   expect(existsSync(old)).toBe(false)
   expect(existsSync(fresh)).toBe(true)
   // 0 days keeps everything
@@ -36,7 +35,7 @@ test('a big log is cut to its last part, on a whole line', () => {
 })
 
 test('PRTS_CHAT_LOGS_KEEP_DAYS', () => {
-  expect(keepDays({})).toBe(0)
+  expect(keepDays({})).toBe(90)
   expect(keepDays({ PRTS_CHAT_LOGS_KEEP_DAYS: '3' })).toBe(3)
-  expect(keepDays({ PRTS_CHAT_LOGS_KEEP_DAYS: 'x' })).toBe(0)
+  expect(keepDays({ PRTS_CHAT_LOGS_KEEP_DAYS: 'x' })).toBe(90)
 })
