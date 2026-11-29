@@ -4,6 +4,9 @@
 #
 #   powershell -ExecutionPolicy Bypass -File windows\backup.ps1          write one backup now
 #   powershell -ExecutionPolicy Bypass -File windows\backup.ps1 -List    list the backups
+#   ... -Install     back up every night at 03:30, or at the next start if the PC was off then
+#                    (scheduled task "PRTS bot backup", like prts-backup.timer; PRTS Control's Nightly box)
+#   ... -Uninstall   remove that task (the backups stay)
 #
 # What goes in (only what exists): <repo>\.env, <repo>\cache\ (not the game data
 # tables, which download again), the Discord state folder (%USERPROFILE%\.claude\
@@ -18,9 +21,26 @@
 # Restore: stop the bot (windows\stop-bot.bat), unzip, and copy each folder in the zip
 # back: repo\ -> the repo folder, discord-state\ -> the Discord state folder,
 # prts-control\ -> %APPDATA%\prts-control.
-param([switch]$List)
+param([switch]$List, [switch]$Install, [switch]$Uninstall)
 $ErrorActionPreference = 'Stop'
 $root = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
+$task = 'PRTS bot backup'
+
+if ($Install) {
+  # Runs hidden through run-hidden.vbs (no console flash), and catches up after the PC was off (StartWhenAvailable).
+  $action = New-ScheduledTaskAction -Execute 'wscript.exe' -Argument "`"$PSScriptRoot\run-hidden.vbs`" `"$PSScriptRoot\backup.bat`"" -WorkingDirectory $root
+  $trigger = New-ScheduledTaskTrigger -Daily -At '03:30'
+  $settings = New-ScheduledTaskSettingsSet -StartWhenAvailable -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit (New-TimeSpan -Minutes 30)
+  Register-ScheduledTask -TaskName $task -Action $action -Trigger $trigger -Settings $settings -Force `
+    -Description 'PRTS bot: nightly backup of settings and saved data (windows\backup.ps1)' | Out-Null
+  Write-Output "Nightly backup on: scheduled task '$task', every night at 03:30."
+  exit 0
+}
+if ($Uninstall) {
+  Unregister-ScheduledTask -TaskName $task -Confirm:$false -ErrorAction SilentlyContinue
+  Write-Output "Nightly backup off (task '$task' removed). The backups stay."
+  exit 0
+}
 
 function Get-Setting($name, $default) {
   $v = [Environment]::GetEnvironmentVariable($name)

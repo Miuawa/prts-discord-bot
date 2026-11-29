@@ -59,6 +59,16 @@ if ($LASTEXITCODE -ne 0) {
 # pythonw.exe runs it without a console window.
 $pyw = & $py @pyArgs -c "import sys, pathlib; p = pathlib.Path(sys.executable).with_name('pythonw.exe'); print(p if p.exists() else sys.executable)"
 
+# Optional logo (modules\control\linux\prts-logo.png, not shipped; see README): turned into an
+# .ico for the Start menu and Startup entries, like the Linux app menu icon.
+$logo = if ($env:PRTS_CONTROL_ICON) { $env:PRTS_CONTROL_ICON } else { Join-Path $PSScriptRoot '..\linux\prts-logo.png' }
+$ico = Join-Path $env:APPDATA 'prts-control\prts-control.ico'
+$icon = $null
+if (Test-Path $logo) {
+  New-Item -ItemType Directory -Force (Split-Path $ico) | Out-Null
+  & $py @pyArgs -c "import sys; from PyQt6.QtGui import QImage; from PyQt6.QtCore import Qt; i = QImage(sys.argv[1]); sys.exit(0 if not i.isNull() and i.scaled(256, 256, Qt.AspectRatioMode.KeepAspectRatio, Qt.TransformationMode.SmoothTransformation).save(sys.argv[2], 'ICO') else 1)" $logo $ico 2>$null
+  if ($LASTEXITCODE -eq 0) { $icon = $ico } else { Write-Host 'Could not make an icon from the logo; the shortcuts keep the Python icon.' }
+}
 $shell = New-Object -ComObject WScript.Shell
 $targets = @($links[0])
 if (-not $NoAutostart) { $targets += $links[1] } else { Remove-Item $links[1] -ErrorAction SilentlyContinue }
@@ -67,6 +77,7 @@ foreach ($l in $targets) {
   $s.TargetPath = $pyw
   $s.Arguments = "`"$script`""
   $s.WorkingDirectory = (Resolve-Path (Join-Path $PSScriptRoot '..\..\..')).Path
+  if ($icon) { $s.IconLocation = "$icon,0" }
   $s.Description = 'PRTS Control: switch the PRTS bot and narrator on and off'
   $s.Save()
 }

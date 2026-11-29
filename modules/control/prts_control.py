@@ -226,6 +226,12 @@ def rel(p):
     return ROOT / p.replace("\\", "/")
 
 
+def log_files(s):
+    """The service's log files (services.json "log": one path or a list)."""
+    v = s.get("log")
+    return [v] if isinstance(v, str) else list(v or [])
+
+
 def run_spec(spec):
     """Runs a start/stop spec without waiting: hidden:<bat>, console:<bat>, ps:<ps1>, or a plain command."""
     if not spec:
@@ -364,28 +370,27 @@ class WindowsScripts:
             return 1, str(e)
 
     def log_label(self, s):
-        return s.get("log", "no log file")
+        return ", ".join(log_files(s)) or "no log file"
 
     # Backups: windows\backup.ps1 + a scheduled task.
     def query_task(self):
+        """The backup task through PowerShell (schtasks' text output depends on the Windows language)."""
+        ps = (f"$t = Get-ScheduledTask -TaskName '{self.BACKUP_TASK}' -ErrorAction SilentlyContinue; "
+              "if (-not $t) { '{\"exists\":false}'; exit 0 }; $i = $t | Get-ScheduledTaskInfo; "
+              "@{ exists = $true; state = [string]$t.State; "
+              "next = $(if ($i.NextRunTime) { $i.NextRunTime.ToString('yyyy-MM-dd HH:mm') } else { $null }) } | ConvertTo-Json -Compress")
         try:
-            r = subprocess.run(["schtasks.exe", "/Query", "/TN", self.BACKUP_TASK, "/FO", "LIST", "/V"], capture_output=True, text=True,
-                               timeout=10, creationflags=NO_WINDOW)
-        except (OSError, subprocess.TimeoutExpired):
+            r = subprocess.run(["powershell.exe", "-NoProfile", "-Command", ps], capture_output=True, text=True,
+                               timeout=20, creationflags=NO_WINDOW)
+            t = json.loads(r.stdout or "null")
+        except (OSError, ValueError, subprocess.TimeoutExpired):
             return None
-        if r.returncode != 0:
+        if not isinstance(t, dict):
+            return None
+        if not t.get("exists"):
             return {"exists": False}
-        info = {"exists": True, "next": None, "enabled": True, "running": False}
-        for line in r.stdout.splitlines():
-            k, _, v = line.partition(":")
-            k, v = k.strip().lower(), v.strip()
-            if k == "next run time" and v and v.lower() not in ("n/a", "disabled"):
-                info["next"] = v[:16]
-            elif k == "scheduled task state" and v.lower() == "disabled":
-                info["enabled"] = False
-            elif k == "status" and v.lower() == "running":
-                info["running"] = True
-        return info
+        state = str(t.get("state", ""))
+        return {"exists": True, "next": t.get("next"), "enabled": state != "Disabled", "running": state == "Running"}
 
     def backup_info(self):
         info = {"installed": self.BACKUP_SCRIPT.exists(), "enabled": False, "running": False, "level": "off",
@@ -395,20 +400,18 @@ class WindowsScripts:
         with self.lock:
             task, procs = self.task, self.procs
         info["enabled"] = bool(task and task.get("exists") and task.get("enabled"))
-        info["running"] = bool((task and task.get("running")) or (procs and any("backup.ps1" in c and "prts" in c for _, c in procs)))
+        info["running"] = bool((task and task.get("running")) or (procs and any("backup.ps1" in c and "-install" not in c and "-uninstall" not in c and "-list" not in c for _, c in procs)))
         return backup_summary(info, read_json(self.BACKUP_STATUS), task.get("next") if task else None)
 
     def backup_now(self):
         run_spec("ps:windows\\backup.ps1")
 
     def set_backup_timer(self, on):
-        if on:
-            tr = f'powershell.exe -NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File "{self.BACKUP_SCRIPT}"'
-            args = ["/Create", "/F", "/TN", self.BACKUP_TASK, "/SC", "DAILY", "/ST", "03:30", "/TR", tr]
-        else:
-            args = ["/Delete", "/F", "/TN", self.BACKUP_TASK]
+        """Nightly on/off: windows\\backup.ps1 -Install / -Uninstall (the scheduled task, like prts-backup.timer)."""
+        flag = "-Install" if on else "-Uninstall"
         try:
-            r = subprocess.run(["schtasks.exe", *args], capture_output=True, text=True, timeout=15, creationflags=NO_WINDOW)
+            r = subprocess.run(["powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(self.BACKUP_SCRIPT), flag],
+                               capture_output=True, text=True, timeout=30, creationflags=NO_WINDOW)
             self.refresh(wait=True)
             return r.returncode, (r.stdout or r.stderr).strip()
         except (OSError, subprocess.TimeoutExpired) as e:
@@ -661,13 +664,13 @@ class LogWindow(QWidget):
         else:
             self.files = {}
             for s in self.services:
-                if s.get("log"):
-                    f = rel(s["log"])
+                for name in log_files(s):
+                    f = rel(name)
                     try:
                         start = max(0, f.stat().st_size - 64_000)  # about the last 300 lines
                     except OSError:
                         start = 0
-                    self.files[f] = [start, s["unit"], start > 0]
+                    self.files[f] = [start, s["unit"] if len(log_files(s)) == 1 else f.stem, start > 0]
             self.read_files()
             self.file_timer.start(1000)
             self.status.setText(f"Following {self.following()}")
@@ -795,7 +798,7 @@ class Window(QWidget):
             logs = QPushButton("Logs")
             logs.setToolTip(f"Live log of {BACKEND.log_label(s)}")
             logs.clicked.connect(lambda _=False, s=s: app.show_logs([s]))
-            logs.setEnabled(not WINDOWS or bool(s.get("log")))
+            logs.setEnabled(not WINDOWS or bool(log_files(s)))
             for c, w in enumerate((dot, name, status, btn, login, logs)):
                 grid.addWidget(w, r, c)
             if s.get("terminal"):
@@ -966,7 +969,7 @@ class Control:
             QMessageBox.warning(None, "PRTS Control", err)
 
     def show_logs(self, services):
-        services = [s for s in services if not WINDOWS or s.get("log")]
+        services = [s for s in services if not WINDOWS or log_files(s)]
         if not services:
             QMessageBox.information(self.window, "PRTS Control", "No log file is set for this service (\"log\" in services.json).")
             return
@@ -1090,6 +1093,13 @@ class Control:
 
 
 def main():
+    if WINDOWS and os.name == "nt":
+        # Its own taskbar identity, so Windows shows the PRTS icon instead of Python's.
+        try:
+            import ctypes
+            ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("PRTS.Control")
+        except (AttributeError, OSError):
+            pass
     qapp = QApplication(sys.argv)
     qapp.setApplicationName("PRTS Control")
     qapp.setDesktopFileName("prts-control")

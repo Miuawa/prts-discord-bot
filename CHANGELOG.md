@@ -13,6 +13,11 @@
   same window, tray, menu and log viewer), driving the `windows\` scripts. Both get a Terminal
   registry row with Take over. Windows backups: `windows\backup.ps1` and the Nightly box
   (scheduled task "PRTS bot backup").
+- PRTS Control on Windows has every Linux feature: the Local model row starts llama-server
+  (`windows\start-llama.ps1` / `stop-llama.ps1`, same `LLAMA_*` settings as Linux), the narrator
+  has Logs (`logs\narrator.log` plus its helpers), the Nightly backup task runs hidden and
+  catches up after the PC was off (`backup.ps1 -Install` / `-Uninstall`), the task state is read
+  in any Windows language, and the logo becomes the shortcut and taskbar icon.
 
 ### Security
 - Login watch: a DM alert when the token logs in somewhere PRTS didn't start.
