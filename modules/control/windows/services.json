@@ -1,0 +1,25 @@
+{
+  "_comment": "Services shown in PRTS Control for Windows, in start order. 'match' = process name + words its command line must contain (how PRTS Control sees it running). 'start'/'stop' = hidden:<file.bat> (no window), console:<file.bat> (in a console window), ps:<file.ps1> (PowerShell, hidden), or any command; paths are relative to the repository. 'log' = a log file for the Logs button. 'confirm_stop' asks before stopping. Copy this file to %APPDATA%\\prts-control\\services.json to change it without editing the repo.",
+  "services": [
+    {
+      "id": "bot",
+      "label": "Discord bot",
+      "detail": "Discord login, slash commands, music",
+      "match": ["bun", "bot.ts"],
+      "start": "hidden:windows\\start-bot.bat",
+      "stop": "ps:windows\\stop-bot.ps1",
+      "log": "logs\\bot.log",
+      "confirm_stop": true,
+      "when_off": "PRTS is offline on Discord: no slash commands, no music, no replies at all."
+    },
+    {
+      "id": "narrator",
+      "label": "Claude narrator",
+      "detail": "Claude Code session for the claude-code backend",
+      "match": ["cmd.exe", "start-narrator.bat"],
+      "start": "console:windows\\start-narrator.bat",
+      "stop": "hidden:windows\\stop-narrator.bat",
+      "when_off": "Backends set to claude-code get an offline notice; with auto, the fallback model answers instead."
+    }
+  ]
+}

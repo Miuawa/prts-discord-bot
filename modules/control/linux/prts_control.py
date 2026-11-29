@@ -20,6 +20,9 @@ import time
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
+ROOT = HERE.parents[2]
+# Device name shown in the terminal registry (same setting as the bot).
+THIS_DEVICE = os.environ.get("PRTS_INSTANCE_NAME") or os.uname().nodename
 USER_CONFIG = Path(os.environ.get("XDG_CONFIG_HOME", Path.home() / ".config")) / "prts-control" / "services.json"
 # Optional app icon: put any square PNG here (not shipped with the code; see README).
 LOGO = Path(os.environ["PRTS_CONTROL_ICON"]) if os.environ.get("PRTS_CONTROL_ICON") else HERE / "prts-logo.png"
@@ -138,8 +141,27 @@ def backup_info():
     return info
 
 
+def registry():
+    """(summary, warn) from logs/instance.json, written by the bot (src/instance.ts), or None."""
+    try:
+        reg = json.loads((ROOT / "logs" / "instance.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    host, st = reg.get("host") or "another device", reg.get("state")
+    if st == "running":
+        return (f"PRTS is running on {host} (this device)", False)
+    if st == "waiting":
+        return (f"PRTS is running on {host}; {THIS_DEVICE} waits for your answer in Discord (or use Take over)", True)
+    if st == "elsewhere":
+        return (f"PRTS is running on {host}" + (f" ({reg['why']})" if reg.get("why") else ""), True)
+    return None
+
+
 if "--status" in sys.argv:
     print_status()
+    r = registry()
+    if r:
+        print(f"{'Registry':<16} {r[0]}")
     sys.exit(0)
 
 try:
@@ -461,6 +483,9 @@ class Window(QWidget):
         self.backup_folder.setEnabled(bool(b["dir"]))
         if b["level"] == "bad":
             notes.append("<b>The last backup failed.</b> Press Logs next to Backups to see why, then Back up now.")
+        reg = registry()
+        if reg and reg[1]:
+            notes.append(f"<b>Terminal registry:</b> {reg[0]}. Tray menu → Take over runs PRTS on {THIS_DEVICE}.")
         self.notes.setText("<br>".join(notes) or "All PRTS services are running.")
         self.adjustSize()
 
@@ -501,6 +526,7 @@ class Control:
                 self.menu.addAction(f"{s['label']} terminal", lambda s=s: self.open_terminal(s))
         self.log_windows = {}
         self.menu.addSeparator()
+        self.menu.addAction(f"Run PRTS on {THIS_DEVICE} (take over)", self.take_over)
         self.menu.addAction("Back up now", self.backup_now)
         self.menu.addAction("Open PRTS Control", self.show_window)
         self.menu.addAction("Quit (services keep running)", qapp.quit)
@@ -571,6 +597,9 @@ class Control:
             self.tray_color = color
             self.tray.setIcon(status_icon(color))
         lines = []
+        reg = registry()
+        if reg:
+            lines.append(reg[0])
         for s in self.services:
             a, _ = self.states[s["unit"]]
             self.actions[s["unit"]].setChecked(a in ("active", "activating"))
@@ -618,6 +647,13 @@ class Control:
         for s in reversed(self.services):
             act("stop", s["unit"])
         QTimer.singleShot(300, self.refresh)
+
+    def take_over(self):
+        if not self.confirm(f"Run PRTS on {THIS_DEVICE}?\n\nThe device running it now hands over at its next check-in "
+                            "(within a minute) and stops."):
+            return
+        QProcess.startDetached("bash", [str(ROOT / "linux" / "takeover.sh")])
+        QTimer.singleShot(1000, self.refresh)
 
     def backup_now(self):
         if not self.backup["installed"]:

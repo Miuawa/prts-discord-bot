@@ -1,6 +1,7 @@
 # PRTS Control (desktop module)
 
-A tray icon and a small window to switch the PRTS services on and off on a Linux desktop,
+A tray icon and a small window to switch the PRTS services on and off on a Linux desktop
+(for Windows, see [Windows](#windows)),
 without a terminal. It is a desktop tool, not part of the Discord bot: it has no bot code,
 needs no `PRTS_MODULES` entry, and works whether or not other modules are enabled.
 
@@ -87,8 +88,32 @@ points it at another list.
 
 ## Windows
 
-There is no Windows version. Use `windows\start-bot.bat`, `windows\stop-bot.bat`,
-`windows\start-narrator.bat` and `windows\stop-narrator.bat` instead.
+`modules/control/windows/prts_control.py` is the Windows version. It drives the scripts in
+`windows\` instead of systemd:
+
+- **Discord bot** (`start-bot.bat` hidden / `stop-bot.ps1`) with **Logs** (a live view of
+  `logs\bot.log`), and **Claude narrator** (`start-narrator.bat` in its window /
+  `stop-narrator.bat`).
+- **Start on login** puts a small `PRTS <name>.cmd` in your Startup folder (untick to remove it).
+- **Terminal registry** row: "PRTS is running on *device name*" (this device, or another one),
+  a warning while this device waits for your answer in Discord, and **Take over**
+  (`takeover-bot.bat`). See the main README, "One copy at a time".
+- Tray color: green = all running, yellow = some running or PRTS runs on another device,
+  red = all off. The optional logo works the same (`modules\control\linux\prts-logo.png` or
+  `PRTS_CONTROL_ICON`). There is no Backups row on Windows.
+
+Install (Python 3.10+ from python.org or `winget install -e --id Python.Python.3.12`):
+
+```powershell
+powershell -ExecutionPolicy Bypass -File modules\control\windows\install.ps1               # Start menu + start at login
+powershell -ExecutionPolicy Bypass -File modules\control\windows\install.ps1 -NoAutostart  # Start menu only
+powershell -ExecutionPolicy Bypass -File modules\control\windows\install.ps1 -Uninstall
+```
+
+It installs PyQt6 for your user if needed. `prts_control.py --status` prints the states.
+To change the list, copy `modules\control\windows\services.json` to
+`%APPDATA%\prts-control\services.json` and edit it (each entry: `match`, `start`, `stop`,
+optional `log`; the file explains them).
 
 ## Troubleshooting
 

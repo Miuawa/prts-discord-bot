@@ -17,13 +17,19 @@
  *
  * Start with windows/start-bot.bat on Windows or prts-bot.service on Linux
  * (both restart it after a crash). Only one copy can run: a
- * second one finds the bridge port taken and exits with code 3.
+ * second one on the same computer finds the bridge port taken and exits with
+ * code 3; one on another device finds the terminal registry in Discord
+ * taken (src/instance.ts) and asks, or exits with code 4.
  * Access control (pairing, allowlists) lives in
  * ~/.claude/channels/discord/access.json, managed by /discord:access.
  */
 
 // Must stay the first import: it loads .env files before the other modules read process.env.
 import { ENV_FILE, REPO_ENV_FILE } from './env.ts'
+// Second: hide the token, the bridge key and API keys from every log line.
+import { installLogRedaction, addSecretsFromEnv, addSecret } from './redact.ts'
+installLogRedaction()
+addSecretsFromEnv()
 import {
   EmbedBuilder,
   Client,
@@ -56,6 +62,7 @@ import { probe } from './ai/providers.ts'
 import { CHAT_HOOKS, setCharacterLookup } from './ai/chat.ts'
 import { imageRefs, type ImageRef } from './ai/images.ts'
 import { loadModules, type PrtsModule, type AiRequest } from './modules.ts'
+import { claimInstance, readMode, restApi, thisCopy, isInteractionCallback, ALREADY_ACKNOWLEDGED, EXIT_OTHER_COPY, type Guard } from './instance.ts'
 import { readFileSync, writeFileSync, mkdirSync, readdirSync, rmSync, statSync, renameSync, realpathSync } from 'fs'
 import { homedir } from 'os'
 import { execFile } from 'child_process'
@@ -75,8 +82,9 @@ const DRY_RUN = process.argv.includes('--dry-run')
 if (process.argv.includes('--help') || process.argv.includes('-h')) {
   process.stdout.write(
     'PRTS Discord bot\n\n' +
-      'Usage: bun bot.ts [--dry-run | --help]\n\n' +
+      'Usage: bun bot.ts [--takeover | --dry-run | --help]\n\n' +
       '  (no flag)   connect to Discord and open the Claude bridge on 127.0.0.1\n' +
+      '  --takeover  if PRTS is running on another device, stop it there and run here\n' +
       '  --dry-run   load all modules, list the slash commands, exit (no token needed)\n' +
       '  --help      show this text\n\n' +
       `Settings: environment, then ${REPO_ENV_FILE}, then ${ENV_FILE}.\n` +
@@ -675,6 +683,14 @@ function bridgeKey(): string {
   return k
 }
 const BRIDGE_KEY = DRY_RUN ? '' : bridgeKey()
+addSecret(BRIDGE_KEY)
+// Wrong keys are logged (at most once a minute), so a local program probing the bridge shows up in the log.
+let bridgeRejectedAt = 0
+function noteBridgeRejected(why: string): void {
+  if (Date.now() - bridgeRejectedAt < 60_000) return
+  bridgeRejectedAt = Date.now()
+  process.stderr.write(`prts bot: bridge refused a connection (${why})\n`)
+}
 // Constant-time compare, so the key can't be guessed from response timing.
 function bridgeKeyMatches(given: string | null): boolean {
   if (!given || !BRIDGE_KEY) return false
@@ -744,7 +760,22 @@ if (!DRY_RUN)
       port: BRIDGE_PORT,
       fetch(req, srv) {
         const u = new URL(req.url)
-        if (!bridgeKeyMatches(u.searchParams.get('key'))) return new Response('Insufficient permissions.', { status: 403 })
+        // Web browsers always send Origin; the narrator (server.ts) never does. Refusing it stops any web
+        // page from talking to the bridge, even one that somehow learned the key.
+        if (req.headers.get('origin')) {
+          noteBridgeRejected('from a web page')
+          return new Response('Insufficient permissions.', { status: 403 })
+        }
+        if (!bridgeKeyMatches(u.searchParams.get('key'))) {
+          noteBridgeRejected('wrong key')
+          return new Response('Insufficient permissions.', { status: 403 })
+        }
+        // Clean stop for Windows (stop-bot.ps1, PRTS Control), which cannot send SIGTERM: frees the terminal
+        // registry so another device can start PRTS at once.
+        if (u.pathname === '/shutdown' && req.method === 'POST') {
+          setTimeout(() => shutdown(), 50)
+          return new Response('[PRTS] Shutting down.')
+        }
         if (srv.upgrade(req)) return undefined
         return new Response('PRTS bridge. All systems operational.')
       },
@@ -960,15 +991,34 @@ async function runTool(name: string, args: Record<string, unknown>): Promise<{ c
 }
 
 let shuttingDown = false
-function shutdown(): void {
+/** Code EXIT_OTHER_COPY (4) = another copy runs now; the launchers do not restart the bot then. */
+function shutdown(code = 0): void {
   if (shuttingDown) return
   shuttingDown = true
   process.stderr.write('prts bot: shutting down\n')
-  setTimeout(() => process.exit(0), 2000)
-  void Promise.resolve(client.destroy()).finally(() => process.exit(0))
+  if (code === 0) instanceStatus('stopped')
+  setTimeout(() => process.exit(code), 4000)
+  // Mark the terminal registry free first (skipped when this copy was switched off), so the next copy starts at once.
+  void Promise.resolve(code === 0 ? guard?.release() : undefined)
+    .catch(() => {})
+    .then(() => client.destroy())
+    .finally(() => process.exit(code))
 }
-process.on('SIGTERM', shutdown)
-process.on('SIGINT', shutdown)
+process.on('SIGTERM', () => shutdown())
+process.on('SIGINT', () => shutdown())
+
+// The copy that holds the terminal registry (src/instance.ts); null when Discord could not be checked.
+let guard: Guard | null = null
+// Two copies answering one command: the other one acknowledged it first. Only a copy that does not
+// check in to the registry (an old version) can still cause that.
+client.rest.on('response', (req, res) => {
+  if (res.status !== 400 || !isInteractionCallback(req.path) || !guard) return
+  void Promise.resolve((res as unknown as Response).json?.())
+    .then((b: any) => {
+      if (b?.code === ALREADY_ACKNOWLEDGED) void guard?.noteDoubleAnswer()
+    })
+    .catch(() => {})
+})
 
 client.on('error', err => {
   process.stderr.write(`prts bot: client error: ${err}\n`)
@@ -1228,6 +1278,12 @@ client.on('interactionCreate', async (interaction: Interaction) => {
     return
   }
   if (!interaction.isButton()) return
+  if (interaction.customId.startsWith('instance:')) {
+    // Switch cards from the terminal registry; the guard checks that the bot owner pressed it.
+    if (guard) await guard.handleButton(interaction).catch(e => process.stderr.write(`discord: terminal switch failed: ${e}\n`))
+    else await interaction.reply({ content: '[PRTS] Terminal registry unavailable on this copy.', flags: MessageFlags.Ephemeral }).catch(() => {})
+    return
+  }
   if (interaction.customId.startsWith('page:')) {
     await handlePageButton(interaction).catch(e => process.stderr.write(`discord: page button failed: ${e}\n`))
     return
@@ -1393,7 +1449,7 @@ async function handleStatus(interaction: ChatInputCommandInteraction): Promise<v
         : 'Self-verification complete. The narrative core is not responding; instant functions remain operational.',
     )
     .addFields(
-      { name: 'Terminal (instant commands)', value: `Operational · uptime ${fmtSpan(Date.now() - botStartedAt)}` },
+      { name: 'Terminal (instant commands)', value: `Operational · uptime ${fmtSpan(Date.now() - botStartedAt)}${guard ? ` · running on **${guard.holder.host}**` : ''}` },
       {
         name: 'Narrative core',
         value: online ? `Online${started ? ` · uptime ${fmtSpan(Date.now() - started)}` : ''}` : 'Offline',
@@ -1536,8 +1592,12 @@ async function handleInbound(msg: Message): Promise<void> {
   watchPlainReply(msg, chat_id, aiFor(result.mod))
 }
 
+// Every gateway login of this copy, for the login watch (resumes after a short drop are not logins).
+client.on('shardReady', () => guard?.countLogin())
+
 client.once('clientReady', c => {
   process.stderr.write(`prts bot: gateway connected as ${c.user.tag}\n`)
+  guard?.start()
   void registerSlashCommands(c.application?.id ?? c.user.id)
   for (const m of MODULES) void Promise.resolve(m.init?.(client)).catch(e => process.stderr.write(`prts bot: module ${m.name} init failed: ${e}\n`))
   startReminders(client)
@@ -1565,6 +1625,63 @@ if (DRY_RUN) {
         .join(''),
   )
   process.exit(0)
+}
+
+// logs/instance.json: where PRTS runs, for PRTS Control (state: running | waiting | elsewhere | stopped).
+function instanceStatus(state: string, extra: Record<string, unknown> = {}): void {
+  try {
+    const dir = join(import.meta.dir, '..', 'logs')
+    mkdirSync(dir, { recursive: true })
+    writeFileSync(join(dir, 'instance.json'), JSON.stringify({ state, at: Date.now(), ...extra }) + '\n')
+  } catch {}
+}
+
+// windows/takeover-bot.bat and linux/takeover.sh leave logs/takeover.once: take over this one time.
+function takeoverOnce(): boolean {
+  const f = join(import.meta.dir, '..', 'logs', 'takeover.once')
+  try {
+    statSync(f)
+    rmSync(f, { force: true })
+    return true
+  } catch {
+    return false
+  }
+}
+
+// One copy at a time, across computers: check the terminal registry before connecting (src/instance.ts).
+{
+  const ver = (() => {
+    try {
+      return String(JSON.parse(readFileSync(join(import.meta.dir, '..', 'package.json'), 'utf8')).version ?? '')
+    } catch {
+      return ''
+    }
+  })()
+  const log = (s: string) => process.stderr.write(`prts bot: ${s}\n`)
+  const out = await claimInstance({
+    api: restApi(TOKEN!),
+    me: thisCopy(ver),
+    mode: takeoverOnce() ? 'takeover' : readMode(process.env, process.argv),
+    log,
+    channel: process.env.PRTS_INSTANCE_CHANNEL?.trim() || undefined,
+    ownerId: process.env.PRTS_OWNER_ID?.trim() || undefined,
+    onWaiting: other => instanceStatus('waiting', { host: other.host }),
+  })
+  if (out.ok === false) {
+    log(`not starting: PRTS is running on ${out.other.host} (${out.reason}).`)
+    log('To run it here instead, stop PRTS on that device first, or start this one with --takeover (PRTS_DUPLICATE=takeover).')
+    instanceStatus('elsewhere', { host: out.other.host, why: out.reason })
+    process.exit(EXIT_OTHER_COPY)
+  }
+  guard = out.guard
+  instanceStatus('running', { host: guard?.holder.host ?? '', registry: !!guard })
+  if (guard) {
+    guard.onStop = why => {
+      instanceStatus('elsewhere', { why })
+      shutdown(EXIT_OTHER_COPY)
+    }
+    await guard.watchLogins()
+  }
 }
 
 client.login(TOKEN).catch(err => {

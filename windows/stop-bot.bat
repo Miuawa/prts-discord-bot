@@ -1,5 +1,6 @@
 @echo off
 rem Stops the hidden PRTS Discord bot (the restart loop first, then bun bot.ts).
-powershell -NoProfile -Command "Get-CimInstance Win32_Process | Where-Object { $_.CommandLine -like '*start-bot.bat*' } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force }; Get-CimInstance Win32_Process | Where-Object { $_.Name -like 'bun*' -and $_.CommandLine -like '*bot.ts*' } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force }"
+rem It asks the bot to shut down cleanly first, so another device can take over at once.
+powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0stop-bot.ps1"
 echo PRTS bot stopped.
 timeout /t 3 >nul

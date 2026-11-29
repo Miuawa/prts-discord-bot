@@ -40,6 +40,9 @@ yourself. Extra features, like the roleplay narrator, are optional
   session is up, another model otherwise).
 - **Modules**: add-ons you enable in `.env`, each with its own commands and AI settings.
 - Runs on **Linux** (systemd user units) and **Windows** (batch/PowerShell launchers).
+- **Several devices, one PRTS**: install it on more than one computer; only one runs at a time,
+  and starting it on another device asks in Discord which one should run (see
+  [One copy at a time](#one-copy-at-a-time)).
 
 ## Modules
 
@@ -295,11 +298,45 @@ left out because they download again.
   API-only setup needs.
 - `windows\start-narrator.bat` (for `claude-code`) starts the bot hidden in the background,
   then the Claude Code narrator in its window.
-- `windows\stop-bot.bat`, `windows\stop-narrator.bat` stop them.
+- `windows\stop-bot.bat`, `windows\stop-narrator.bat` stop them. `stop-bot.bat` asks the bot to
+  shut down cleanly first, so another device can take over at once.
+- `windows\takeover-bot.bat` starts PRTS here even if another device runs it (that one hands over).
+- PRTS Control for Windows (tray app): see [modules/control](modules/control/README.md#windows).
 - `powershell -File windows\register-tasks.ps1` registers the narrator watchdog (every 5 min)
   and a fresh narrator session at 05:00.
 - After every narrator start (including the watchdog and the 05:00 restart), confirm Claude
   Code's "Loading development channels" prompt in the narrator window.
+
+## One copy at a time
+
+Two copies logged in with the same token would both answer every command (double replies,
+buttons that stop working). So PRTS keeps a pinned **Terminal Registry** message in the bot
+owner's DMs: "PRTS is running on *device name*", updated every minute. You can install PRTS on
+as many devices as you like (a desktop, a laptop, a server); only one runs at a time.
+
+- **Start it on a second device** while another runs it, and the new copy does not connect.
+  It posts a card in the same DM: "PRTS is running on **A**, and **B** is starting it too",
+  with **Run on B** and **Keep on A**. Only the bot owner can press them. Run on B makes A
+  hand over and stop; Keep on A makes B give up. No answer in 10 minutes = B gives up.
+- **Switch without asking**: `windows\takeover-bot.bat`, `linux/takeover.sh`,
+  `bun src/bot.ts --takeover`, or PRTS Control's **Take over**. The running device hands over
+  at its next check-in (within a minute).
+- **A device that stopped** (clean stop, crash, power cut, no network) frees the registry: at
+  once after a clean stop, after 3 minutes without check-ins otherwise.
+- A copy that gives up or hands over exits with **code 4**, and the launchers (systemd,
+  `start-bot.bat`) do not restart it.
+- `PRTS_DUPLICATE=ask` (default) / `takeover` / `refuse`, `PRTS_INSTANCE_NAME` (the device
+  name shown, default the computer name), `PRTS_INSTANCE_CHANNEL` (keep the registry in a
+  channel instead of DMs), `PRTS_OWNER_ID` (another user who may press the buttons). See
+  `.env.example`.
+- Older PRTS versions don't check in. If one still runs somewhere, two copies answer the same
+  command and PRTS DMs you "Unregistered terminal detected".
+- **Token warning**: Discord reports how many gateway logins a token has left each day. PRTS
+  counts its own, and DMs you "Unknown connection with this bot token" when the count drops
+  faster, which means something else logged in with your token. If that wasn't you, reset the
+  token in the Developer Portal. (Programs that only use Discord's REST API never log in, so
+  this is an early warning, not a guarantee.)
+- If Discord can't be reached for the check, PRTS starts anyway and says so in the log.
 
 ## Troubleshooting
 
@@ -317,6 +354,9 @@ left out because they download again.
   its environment. Keep that key only in a `.env` file the bot reads, not in your shell profile.
 - **"Not authorized" / "Identity verification failed"**: the user is not in `allowFrom`.
 - **Bot exits with code 3**: another copy already holds the bridge port. Stop it first.
+- **Bot exits with code 4** ("not starting: PRTS is running on ..."): PRTS runs on another
+  device. Answer the card in your Discord DMs, stop it there, or use takeover (see
+  [One copy at a time](#one-copy-at-a-time)).
 - **Plain messages in a server channel are ignored**: the channel needs a `groups` entry in
   `access.json` (and an @mention, unless `requireMention` is false), or must be owned by a
   module (like a roleplay channel).
@@ -349,7 +389,12 @@ See [CONTRIBUTING.md](CONTRIBUTING.md).
   `.gitignore` covers them; check `git status` before you push.
 - Keep the token and API keys outside the repo (`~/.claude/channels/discord/.env`). The bot
   refuses to upload files from the state folder or the repo `.env` through `reply`.
-- The bridge listens only on 127.0.0.1 and needs the random key in `bridge.key`.
+- The bridge listens only on 127.0.0.1, needs the random key in `bridge.key`, refuses requests
+  from web browsers (any `Origin` header) and logs refused connections.
+- Logs never show the token, the bridge key, `*_KEY`/`*_TOKEN`/`*_SECRET` settings or anything
+  shaped like a Discord bot token: they are replaced with `[redacted]` before a line is written.
+- Only one copy runs per token, and PRTS warns you when the token logs in somewhere it didn't
+  (see [One copy at a time](#one-copy-at-a-time)).
 - Replies can mention users but never `@everyone`, `@here` or roles, whatever text they echo.
 - `/music` plays only public links: addresses on the local machine or network are refused.
 - In Docker the bot runs non-root on a read-only filesystem with no secrets in the image; see
