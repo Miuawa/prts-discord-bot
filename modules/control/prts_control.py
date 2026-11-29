@@ -120,7 +120,7 @@ def read_json(path):
 # PRTS_CHAT_LOGS_KEEP_DAYS in the bot's .env win over this file. 0 = keep everything.
 CACHE_DIR = Path(os.environ["PRTS_CACHE_DIR"]) if os.environ.get("PRTS_CACHE_DIR") else ROOT / "cache"
 CLEANUP_FILE = CACHE_DIR / "cleanup.json"
-CLEANUP_DEFAULTS = {"inboxMinutes": 60, "chatLogDays": 90}
+CLEANUP_DEFAULTS = {"afterReplyMinutes": 10, "inboxMinutes": 60, "sweepMinutes": 10, "chatLogDays": 90, "logMaxMB": 5}
 INBOX_CHOICES = [(60, "1 hour"), (1440, "1 day"), (10080, "1 week"), (0, "Keep all")]
 CHAT_CHOICES = [(30, "30 days"), (90, "90 days"), (365, "1 year"), (0, "Keep all")]
 
@@ -135,9 +135,12 @@ def read_cleanup():
     return out
 
 
-def write_cleanup(key, value):
+def write_cleanup(key=None, value=None, all_values=None):
     c = read_cleanup()
-    c[key] = int(value)
+    if all_values is not None:
+        c.update({k: int(v) for k, v in all_values.items() if k in CLEANUP_DEFAULTS})
+    else:
+        c[key] = int(value)
     CLEANUP_FILE.parent.mkdir(parents=True, exist_ok=True)
     tmp = CLEANUP_FILE.with_suffix(".tmp")
     tmp.write_text(json.dumps(c, indent=1) + "\n", encoding="utf-8")
@@ -158,8 +161,12 @@ def span_text(minutes):
 
 
 def cleanup_summary(c):
-    files = (f"attachments 10 min after the reply, {span_text(c['inboxMinutes'])} at most"
-             if c["inboxMinutes"] else "attachments kept")
+    if not c["inboxMinutes"]:
+        files = "attachments kept"
+    elif c["afterReplyMinutes"]:
+        files = f"attachments {span_text(c['afterReplyMinutes'])} after the reply, {span_text(c['inboxMinutes'])} at most"
+    else:
+        files = f"attachments after {span_text(c['inboxMinutes'])}"
     chats = f"saved chats after {span_text(c['chatLogDays'] * 1440)}" if c["chatLogDays"] else "saved chats kept"
     return f"Deletes {files} · {chats}"
 
@@ -544,14 +551,16 @@ try:
     from PyQt6.QtGui import QIcon, QPixmap, QPainter, QColor, QAction, QFontDatabase
     from PyQt6.QtWidgets import (QApplication, QSystemTrayIcon, QMenu, QWidget, QLabel, QPushButton,
                                  QCheckBox, QGridLayout, QVBoxLayout, QHBoxLayout, QMessageBox, QFrame,
-                                 QPlainTextEdit, QComboBox, QLineEdit)
+                                 QPlainTextEdit, QComboBox, QLineEdit, QDialog, QFormLayout,
+                                 QSpinBox, QDialogButtonBox)
 except ImportError:
     try:
         from PySide6.QtCore import Qt, QTimer, QLockFile, QDir, QProcess
         from PySide6.QtGui import QIcon, QPixmap, QPainter, QColor, QAction, QFontDatabase
         from PySide6.QtWidgets import (QApplication, QSystemTrayIcon, QMenu, QWidget, QLabel, QPushButton,
                                        QCheckBox, QGridLayout, QVBoxLayout, QHBoxLayout, QMessageBox, QFrame,
-                                       QPlainTextEdit, QComboBox, QLineEdit)
+                                       QPlainTextEdit, QComboBox, QLineEdit, QDialog, QFormLayout,
+                                 QSpinBox, QDialogButtonBox)
     except ImportError:
         if WINDOWS:
             msg = "PRTS Control needs PyQt6. Install it with:\n\n  py -m pip install --user PyQt6\n\nor run modules\\control\\windows\\install.ps1."
@@ -826,6 +835,69 @@ class LogWindow(QWidget):
         ev.accept()
 
 
+class CleanupDialog(QDialog):
+    """Every clean-up setting as a number. Saved in cache/cleanup.json; the bot reads it at its next run."""
+    UNITS = [("minutes", 1), ("hours", 60), ("days", 1440), ("weeks", 10080)]
+
+    def __init__(self, parent, c):
+        super().__init__(parent)
+        self.setWindowTitle("Clean-up settings")
+        form = QFormLayout(self)
+        intro = QLabel("How long PRTS keeps the files it saves. 0 turns a rule off. "
+                       "A setting in the bot's .env wins over these.")
+        intro.setWordWrap(True)
+        form.addRow(intro)
+        self.after = self.spin(0, 10080, " min", "Never (only by age)", c["afterReplyMinutes"])
+        form.addRow("Delete attachments after the reply:", self.after)
+        row = QHBoxLayout()
+        self.keep = self.spin(0, 100000, "", "Keep all", 0)
+        self.unit = QComboBox()
+        for name, mult in self.UNITS:
+            self.unit.addItem(name, mult)
+        minutes = c["inboxMinutes"]
+        mult = next((m for _, m in reversed(self.UNITS) if minutes and minutes % m == 0), 1)
+        self.unit.setCurrentIndex([m for _, m in self.UNITS].index(mult))
+        self.keep.setValue(minutes // mult)
+        row.addWidget(self.keep)
+        row.addWidget(self.unit)
+        form.addRow("Keep attachments at most:", row)
+        self.chats = self.spin(0, 36500, " days", "Keep all", c["chatLogDays"])
+        form.addRow("Delete saved chats after:", self.chats)
+        self.logs = self.spin(0, 10000, " MB", "Never", c["logMaxMB"])
+        form.addRow("Trim a log when it passes:", self.logs)
+        self.every = self.spin(1, 1440, " min", "", c["sweepMinutes"])
+        form.addRow("Run the clean-up every:", self.every)
+        buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel
+                                   | QDialogButtonBox.StandardButton.RestoreDefaults)
+        buttons.accepted.connect(self.accept)
+        buttons.rejected.connect(self.reject)
+        buttons.button(QDialogButtonBox.StandardButton.RestoreDefaults).clicked.connect(self.defaults)
+        form.addRow(buttons)
+
+    @staticmethod
+    def spin(lo, hi, suffix, zero, value):
+        b = QSpinBox()
+        b.setRange(lo, hi)
+        b.setSuffix(suffix)
+        if zero:
+            b.setSpecialValueText(zero)
+        b.setValue(int(value))
+        return b
+
+    def defaults(self):
+        d = CLEANUP_DEFAULTS
+        self.after.setValue(d["afterReplyMinutes"])
+        self.unit.setCurrentIndex(1)
+        self.keep.setValue(d["inboxMinutes"] // 60)
+        self.chats.setValue(d["chatLogDays"])
+        self.logs.setValue(d["logMaxMB"])
+        self.every.setValue(d["sweepMinutes"])
+
+    def values(self):
+        return {"afterReplyMinutes": self.after.value(), "inboxMinutes": self.keep.value() * self.unit.currentData(),
+                "chatLogDays": self.chats.value(), "logMaxMB": self.logs.value(), "sweepMinutes": self.every.value()}
+
+
 class Window(QWidget):
     def __init__(self, app):
         super().__init__()
@@ -906,6 +978,12 @@ class Window(QWidget):
         grid.addWidget(self.clean_name, r, 1, 1, 2)
         grid.addWidget(self.inbox_keep, r, 3, 1, 2)
         grid.addWidget(self.chat_keep, r, 5, 1, 2)
+        r += 1
+        custom = QPushButton("Custom...")
+        custom.setToolTip("Type your own times: the wait after a reply, how long attachments and saved chats\n"
+                          "are kept, how often the clean-up runs and when a log is trimmed")
+        custom.clicked.connect(self.custom_cleanup)
+        grid.addWidget(custom, r, 3)
         self.show_cleanup()
         grid.setColumnStretch(1, 1)
         outer.addLayout(grid)
@@ -943,6 +1021,9 @@ class Window(QWidget):
 
     def pick(self, box, key):
         value = box.currentData()
+        if value is None:  # "Custom..."
+            self.custom_cleanup()
+            return
         try:
             write_cleanup(key, value)
         except OSError as e:
@@ -961,9 +1042,19 @@ class Window(QWidget):
             box.clear()
             for v, text in choices:
                 box.addItem(f"{label}: {text}", v)
+            box.addItem("Custom...", None)
             box.setCurrentIndex([v for v, _ in choices].index(value))
             box.blockSignals(False)
         self.clean_name.setText(f"<b>Clean-up</b><br><span style='color:gray'>{cleanup_summary(c)}</span>")
+
+    def custom_cleanup(self):
+        dlg = CleanupDialog(self, read_cleanup())
+        if dlg.exec():
+            try:
+                write_cleanup(all_values=dlg.values())
+            except OSError as e:
+                QMessageBox.warning(self, "PRTS Control", f"Could not save the clean-up settings: {e}")
+        self.show_cleanup()
 
     def refresh(self, states):
         notes = []

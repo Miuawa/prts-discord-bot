@@ -334,25 +334,21 @@ as many devices as you like (a desktop, a laptop, a server); only one runs at a 
 
 ## Clean-up
 
-PRTS doesn't let files pile up. Choose the times in PRTS Control's **Clean-up** row (two
-dropdowns, saved in `cache/cleanup.json`, applied within 10 minutes without a restart), or set
-them in `.env`, which wins over PRTS Control:
+PRTS doesn't let files pile up. Choose the times in PRTS Control's **Clean-up** row: two
+dropdowns for the usual choices, and **Custom...** to type any value. They are saved in
+`cache/cleanup.json`, and the bot reads them again at every run, so nothing needs a restart. A
+setting in `.env` wins over PRTS Control. 0 turns a rule off.
 
-- **Attachments** (pictures, GIFs, files people send, saved in `inbox/` so Claude can open them)
-  are deleted 10 minutes after the reply in that chat, whether Claude or the local model
-  answered, and any left over after 1 hour (`PRTS_INBOX_KEEP_MINUTES`, default 60; Keep all / `0`
-  turns both off).
-- **Saved narrator chats** in `logs/chat-logs/` (one per narrator restart, with the Discord
-  messages) are deleted after 90 days (`PRTS_CHAT_LOGS_KEEP_DAYS`; Keep all / `0` keeps them).
-  Your story logs are never deleted.
-- **Logs**: any `logs/*.log` over 5 MB is cut to its last 1 MB. On Windows, `bot.log` and
-  `llama.log` become `bot.old.log` / `llama.old.log` at the next restart once they pass 10 MB.
-- **Token warning**: Discord reports how many gateway logins a token has left each day. PRTS
-  counts its own, and DMs you "Unknown connection with this bot token" when the count drops
-  faster, which means something else logged in with your token. If that wasn't you, reset the
-  token in the Developer Portal. (Programs that only use Discord's REST API never log in, so
-  this is an early warning, not a guarantee.)
-- If Discord can't be reached for the check, PRTS starts anyway and says so in the log.
+| What | Default | `.env` setting |
+|---|---|---|
+| Attachments (pictures, GIFs, files people send, in `inbox/`) are deleted this long after the reply in that chat, Claude or local model | 10 minutes | `PRTS_INBOX_AFTER_REPLY_MINUTES` |
+| ...and at the latest after this, answered or not (0 = keep all, also no deleting after the reply) | 1 hour | `PRTS_INBOX_KEEP_MINUTES` |
+| Saved narrator chats in `logs/chat-logs/` (they hold the Discord messages) are deleted after | 90 days | `PRTS_CHAT_LOGS_KEEP_DAYS` |
+| A `logs/*.log` over this size is cut to its newest part | 5 MB | `PRTS_LOG_MAX_MB` |
+| The clean-up runs every | 10 minutes | `PRTS_CLEANUP_EVERY_MINUTES` |
+
+Your story logs are never deleted. On Windows, `bot.log` and `llama.log` (held open while they
+run) become `bot.old.log` / `llama.old.log` at the next restart once they pass 10 MB.
 
 ## Troubleshooting
 

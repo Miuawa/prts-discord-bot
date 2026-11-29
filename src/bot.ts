@@ -62,8 +62,8 @@ import { probe } from './ai/providers.ts'
 import { CHAT_HOOKS, setCharacterLookup } from './ai/chat.ts'
 import { imageRefs, type ImageRef } from './ai/images.ts'
 import { loadModules, type PrtsModule, type AiRequest } from './modules.ts'
-import { InboxCleaner, SWEEP_MS } from './inbox.ts'
-import { cleanLogs, LOG_SWEEP_MS } from './logs.ts'
+import { InboxCleaner, readCleanup } from './inbox.ts'
+import { cleanLogs } from './logs.ts'
 import { claimInstance, readMode, restApi, thisCopy, isInteractionCallback, ALREADY_ACKNOWLEDGED, EXIT_OTHER_COPY, type Guard } from './instance.ts'
 import { readFileSync, writeFileSync, mkdirSync, readdirSync, rmSync, statSync, renameSync, realpathSync } from 'fs'
 import { homedir } from 'os'
@@ -100,18 +100,17 @@ if (!TOKEN && !DRY_RUN) {
   process.exit(1)
 }
 const INBOX_DIR = join(STATE_DIR, 'inbox')
-// Deletes saved attachments 10 minutes after the chat was answered (Claude or local model),
-// and anything older than PRTS_INBOX_KEEP_MINUTES (default 60; 0 = keep everything).
+// Clean-up (PRTS Control's Clean-up row, cache/cleanup.json, or .env; see src/inbox.ts):
+// attachments go a while after the chat was answered (Claude or local model) and by age,
+// old saved chats and oversized files in logs/ go too. Settings are read again every run.
 const inbox = new InboxCleaner(INBOX_DIR, { log: s => process.stderr.write(`prts ${s}\n`) })
-inbox.sweep()
-setInterval(() => inbox.sweep(), SWEEP_MS).unref()
-// Old saved chats and oversized files in logs/ (see src/logs.ts).
-function tidyLogs(): void {
+function cleanUp(): void {
+  inbox.sweep()
   const r = cleanLogs(join(import.meta.dir, '..', 'logs'))
   if (r.chats || r.trimmed.length) process.stderr.write(`prts logs: removed ${r.chats} old chat log(s)${r.trimmed.length ? `, trimmed ${r.trimmed.join(', ')}` : ''}\n`)
+  setTimeout(cleanUp, readCleanup().sweepMinutes * 60_000).unref()
 }
-tidyLogs()
-setInterval(tidyLogs, LOG_SWEEP_MS).unref()
+cleanUp()
 
 // Who answers /prts (PRTS_* settings), and the enabled add-on modules.
 const CORE_AI = readAiConfig('PRTS')
