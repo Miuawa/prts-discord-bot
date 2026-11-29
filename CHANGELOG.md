@@ -24,7 +24,11 @@
   5 MB are trimmed, and on Windows `bot.log` / `llama.log` rotate at 10 MB. The bot's per-chat
   reply times are dropped after a day instead of kept forever.
 - PRTS Control: a Clean-up row with two dropdowns (attachments: 1 hour / 1 day / 1 week / Keep
-  all; saved chats: 30 / 90 days / 1 year / Keep all), saved in `cache/cleanup.json`. `--status`
+  all; saved chats: 30 / 90 days / 1 year / Keep all) and **Custom...** for any value: the wait
+  after a reply, the longest an attachment stays, saved chat days, the log size limit and how
+  often the clean-up runs. Saved in `cache/cleanup.json` and read at every run (no restart);
+  `.env` settings `PRTS_INBOX_AFTER_REPLY_MINUTES`, `PRTS_INBOX_KEEP_MINUTES`,
+  `PRTS_CHAT_LOGS_KEEP_DAYS`, `PRTS_LOG_MAX_MB`, `PRTS_CLEANUP_EVERY_MINUTES` win. `--status`
   shows them.
 
 ### Security

@@ -2,17 +2,19 @@ import { expect, test } from 'bun:test'
 import { mkdtempSync, writeFileSync, existsSync, utimesSync, readdirSync } from 'fs'
 import { join } from 'path'
 import { tmpdir } from 'os'
-import { InboxCleaner, keepMs, readCleanup, AFTER_REPLY_MS } from '../src/inbox.ts'
+import { InboxCleaner, keepMs, readCleanup, CLEANUP_DEFAULTS } from '../src/inbox.ts'
 
-function setup(maxAgeMs = 60 * 60_000) {
+function setup(settings: Record<string, number> = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'prts-inbox-'))
   const pending: { ms: number; fn: () => void; off: boolean }[] = []
+  const waits: number[] = []
   let t = Date.now()
   const c = new InboxCleaner(dir, {
-    maxAgeMs,
+    settings: { inboxMinutes: 60, afterReplyMinutes: 10, ...settings },
     now: () => t,
     later: (ms, fn) => {
       const j = { ms, fn, off: false }
+      waits.push(ms)
       pending.push(j)
       return { cancel: () => (j.off = true) }
     },
@@ -25,7 +27,7 @@ function setup(maxAgeMs = 60 * 60_000) {
   const fire = () => {
     for (const j of pending.splice(0)) if (!j.off) j.fn()
   }
-  return { dir, c, file, fire, advance: (ms: number) => (t += ms) }
+  return { dir, c, file, fire, waits, advance: (ms: number) => (t += ms) }
 }
 
 test('files are deleted after the reply in their chat, not before', () => {
@@ -49,7 +51,7 @@ test('each reply restarts the wait', () => {
   s.c.track('c', [a])
   s.c.replied('c')
   s.c.replied('c')
-  expect(AFTER_REPLY_MS).toBe(600_000)
+  expect(s.waits).toEqual([600_000, 600_000])
   s.fire()
   expect(existsSync(a)).toBe(false)
   expect(s.c.dropChat('c')).toBe(0)
@@ -67,7 +69,7 @@ test('the sweep removes old files, keeps new ones', () => {
 })
 
 test('keep time 0 keeps everything', () => {
-  const s = setup(0)
+  const s = setup({ inboxMinutes: 0 })
   const a = s.file('a.png')
   utimesSync(a, 0, 0)
   s.c.track('c', [a])
@@ -96,11 +98,23 @@ test('PRTS_INBOX_KEEP_MINUTES', () => {
   expect(keepMs({ PRTS_INBOX_KEEP_MINUTES: 'soon' }, NONE)).toBe(3_600_000)
 })
 
+test('custom after-reply wait, and 0 = only by age', () => {
+  const s = setup({ afterReplyMinutes: 3 })
+  const a = s.file('a.png')
+  s.c.track('c', [a])
+  s.c.replied('c')
+  expect(s.waits).toEqual([180_000])
+  const s2 = setup({ afterReplyMinutes: 0 })
+  s2.c.track('c', [s2.file('b.png')])
+  s2.c.replied('c')
+  expect(s2.waits).toEqual([])
+})
+
 test('PRTS Control choices apply unless .env sets them', () => {
   const file = join(mkdtempSync(join(tmpdir(), 'prts-cleanup-')), 'cleanup.json')
-  writeFileSync(file, JSON.stringify({ inboxMinutes: 1440, chatLogDays: 0 }))
-  expect(readCleanup({}, file)).toEqual({ inboxMinutes: 1440, chatLogDays: 0 })
-  expect(readCleanup({ PRTS_CHAT_LOGS_KEEP_DAYS: '30' }, file)).toEqual({ inboxMinutes: 1440, chatLogDays: 30 })
+  writeFileSync(file, JSON.stringify({ inboxMinutes: 1440, chatLogDays: 0, sweepMinutes: 0, logMaxMB: 20, afterReplyMinutes: 2 }))
+  expect(readCleanup({}, file)).toEqual({ inboxMinutes: 1440, chatLogDays: 0, sweepMinutes: 1, logMaxMB: 20, afterReplyMinutes: 2 })
+  expect(readCleanup({ PRTS_CHAT_LOGS_KEEP_DAYS: '30', PRTS_CLEANUP_EVERY_MINUTES: '5' }, file)).toMatchObject({ chatLogDays: 30, sweepMinutes: 5 })
   writeFileSync(file, '{broken')
-  expect(readCleanup({}, file)).toEqual({ inboxMinutes: 60, chatLogDays: 90 })
+  expect(readCleanup({}, file)).toEqual(CLEANUP_DEFAULTS)
 })
