@@ -14,6 +14,8 @@ call :running && exit /b
 echo [PRTS] Bot launcher started %date% %time% > "%ROOT%\logs\bot.log"
 :loop
 call :running && exit /b
+rem Over 10 MB: keep it as bot.old.log and start a fresh one (it can't be cut while the bot runs).
+for %%F in ("%ROOT%\logs\bot.log") do if %%~zF GTR 10485760 move /y "%ROOT%\logs\bot.log" "%ROOT%\logs\bot.old.log" >nul
 bun src\bot.ts >> "%ROOT%\logs\bot.log" 2>&1
 set CODE=%errorlevel%
 if %CODE%==3 (
