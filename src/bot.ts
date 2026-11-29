@@ -62,6 +62,8 @@ import { probe } from './ai/providers.ts'
 import { CHAT_HOOKS, setCharacterLookup } from './ai/chat.ts'
 import { imageRefs, type ImageRef } from './ai/images.ts'
 import { loadModules, type PrtsModule, type AiRequest } from './modules.ts'
+import { InboxCleaner, SWEEP_MS } from './inbox.ts'
+import { cleanLogs, LOG_SWEEP_MS } from './logs.ts'
 import { claimInstance, readMode, restApi, thisCopy, isInteractionCallback, ALREADY_ACKNOWLEDGED, EXIT_OTHER_COPY, type Guard } from './instance.ts'
 import { readFileSync, writeFileSync, mkdirSync, readdirSync, rmSync, statSync, renameSync, realpathSync } from 'fs'
 import { homedir } from 'os'
@@ -98,6 +100,18 @@ if (!TOKEN && !DRY_RUN) {
   process.exit(1)
 }
 const INBOX_DIR = join(STATE_DIR, 'inbox')
+// Deletes saved attachments 10 minutes after the chat was answered (Claude or local model),
+// and anything older than PRTS_INBOX_KEEP_MINUTES (default 60; 0 = keep everything).
+const inbox = new InboxCleaner(INBOX_DIR, { log: s => process.stderr.write(`prts ${s}\n`) })
+inbox.sweep()
+setInterval(() => inbox.sweep(), SWEEP_MS).unref()
+// Old saved chats and oversized files in logs/ (see src/logs.ts).
+function tidyLogs(): void {
+  const r = cleanLogs(join(import.meta.dir, '..', 'logs'))
+  if (r.chats || r.trimmed.length) process.stderr.write(`prts logs: removed ${r.chats} old chat log(s)${r.trimmed.length ? `, trimmed ${r.trimmed.join(', ')}` : ''}\n`)
+}
+tidyLogs()
+setInterval(tidyLogs, LOG_SWEEP_MS).unref()
 
 // Who answers /prts (PRTS_* settings), and the enabled add-on modules.
 const CORE_AI = readAiConfig('PRTS')
@@ -355,6 +369,8 @@ function pruneSlashChats(): void {
     if (!s.answered) void s.interaction.editReply({ content: UNANSWERED_TEXT }).catch(() => {})
     slashChats.delete(id)
   }
+  // Reply times are only needed for a day (one entry per chat would otherwise pile up).
+  for (const [id, at] of lastReplyAt) if (now - at > 86_400_000) lastReplyAt.delete(id)
 }
 setInterval(pruneSlashChats, 60_000).unref()
 
@@ -846,6 +862,7 @@ async function runTool(name: string, args: Record<string, unknown>): Promise<{ c
         const chat_id = args.chat_id as string
         lastReplyAt.set(chat_id, Date.now())
         lastAnyReplyAt = Date.now()
+        inbox.replied(chat_id)
         const text = args.text as string
         const replyChannel = chat_id.startsWith(SLASH_PREFIX) ? (slashChats.get(chat_id)?.interaction.channelId ?? '') : chat_id
         for (const m of MODULES) m.onReply?.(replyChannel, text ?? '')
@@ -969,6 +986,7 @@ async function runTool(name: string, args: Record<string, unknown>): Promise<{ c
           const path = await downloadAttachment(att)
           const kb = (att.size / 1024).toFixed(0)
           const sheet = await makeFrameSheet(path, att.contentType)
+          inbox.track(args.chat_id as string, [path, sheet])
           lines.push(`  ${path}  (${safeAttName(att)}, ${att.contentType ?? 'unknown'}, ${kb}KB)${sheet ? `  frame sheet: ${sheet}` : ''}`)
         }
         return {
@@ -1091,7 +1109,7 @@ async function denyUnlisted(interaction: Interaction): Promise<boolean> {
 }
 
 // Saves attachments from a user into the inbox so Claude can open them with Read.
-async function saveAttachments(atts: Attachment[]): Promise<Record<string, string>> {
+async function saveAttachments(atts: Attachment[], chatId: string): Promise<Record<string, string>> {
   if (!atts.length) return {}
   const names: string[] = [],
     paths: string[] = []
@@ -1100,6 +1118,7 @@ async function saveAttachments(atts: Attachment[]): Promise<Record<string, strin
     try {
       const path = await downloadAttachment(att)
       const sheet = await makeFrameSheet(path, att.contentType)
+      inbox.track(chatId, [path, sheet])
       paths.push(sheet ? `${path} (frame sheet: ${sheet})` : path)
     } catch (e) {
       paths.push(`(download failed: ${String(e).replace(/[\r\n;]/g, ' ')})`)
@@ -1128,13 +1147,18 @@ async function handleSlash(interaction: ChatInputCommandInteraction | MessageCon
     text = `Ask PRTS on a message by ${author}: ${m.content ? m.content.slice(0, 3500) : '(no text)'}`
     const around = interaction.channel ? await contextBefore(interaction.channel, m.id) : ''
     images = imageRefs([...m.attachments.values()])
-    extraMeta = { ...(await saveAttachments([...m.attachments.values()])), target_message_id: m.id, target_author: author, ...(around ? { context_before: around } : {}) }
+    extraMeta = {
+      ...(await saveAttachments([...m.attachments.values()], SLASH_PREFIX + interaction.id)),
+      target_message_id: m.id,
+      target_author: author,
+      ...(around ? { context_before: around } : {}),
+    }
   } else if (command === 'prts') {
     text = interaction.options.getString('message', true)
     const file = interaction.options.getAttachment('file')
     if (file) {
       images = imageRefs([file])
-      extraMeta = await saveAttachments([file])
+      extraMeta = await saveAttachments([file], SLASH_PREFIX + interaction.id)
     }
   } else {
     await interaction

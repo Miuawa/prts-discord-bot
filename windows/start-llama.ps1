@@ -39,6 +39,8 @@ if (Get-Process llama-server -ErrorAction SilentlyContinue) { Log 'llama-server 
 $stopFile = Join-Path $logDir 'llama.stop'
 Remove-Item $stopFile -ErrorAction SilentlyContinue
 while ($true) {
+  # Over 10 MB: keep it as llama.old.log and start a fresh one (it can't be cut while llama-server runs).
+  if ((Test-Path $log) -and (Get-Item $log).Length -gt 10MB) { Move-Item -Force $log (Join-Path $logDir 'llama.old.log') }
   Log "Starting $exe -hf $model --host $bind --port $port $extra"
   # cmd.exe does the redirection, so llama-server's output lands in the log as plain text.
   & cmd.exe /c "`"$exe`" -hf $model --host $bind --port $port $extra >> `"$log`" 2>&1"

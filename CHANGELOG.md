@@ -18,6 +18,11 @@
   has Logs (`logs\narrator.log` plus its helpers), the Nightly backup task runs hidden and
   catches up after the PC was off (`backup.ps1 -Install` / `-Uninstall`), the task state is read
   in any Windows language, and the logo becomes the shortcut and taskbar icon.
+- Clean-up (`src/inbox.ts`, `src/logs.ts`): attachments in `inbox/` are deleted 10 minutes after
+  the reply (Claude or local model) and after `PRTS_INBOX_KEEP_MINUTES` (default 60) at the
+  latest; saved chats in `logs/chat-logs/` after `PRTS_CHAT_LOGS_KEEP_DAYS` (default 0 = kept); logs over
+  5 MB are trimmed, and on Windows `bot.log` / `llama.log` rotate at 10 MB. The bot's per-chat
+  reply times are dropped after a day instead of kept forever.
 
 ### Security
 - Login watch: a DM alert when the token logs in somewhere PRTS didn't start.
