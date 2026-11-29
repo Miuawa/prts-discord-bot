@@ -14,6 +14,10 @@ needs no `PRTS_MODULES` entry, and works whether or not other modules are enable
   when the next one runs, with **Back up now**, a **Nightly** checkbox (`prts-backup.timer`),
   its **Logs** and the backup **Folder**. It turns yellow when the timer is off or the newest
   backup is more than 36 hours old, red when the last one failed. See the main README, "Backups".
+- **Clean-up** row: two dropdowns for how long the bot keeps attachments people send (1 hour /
+  1 day / 1 week / Keep all) and saved narrator chats (30 / 90 days / 1 year / Keep all). Saved in
+  `cache/cleanup.json`; the bot picks the change up within 10 minutes. A value in the bot's `.env`
+  (`PRTS_INBOX_KEEP_MINUTES`, `PRTS_CHAT_LOGS_KEEP_DAYS`) wins. See the main README, "Clean-up".
 - Explains what being off means for each service, and asks before stopping the Discord bot.
 - **Logs** per service and **All logs**: a live view of the service journal
   (`journalctl --user -f`), with a level filter (everything, warnings, errors), a text

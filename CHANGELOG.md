@@ -23,6 +23,9 @@
   latest; saved chats in `logs/chat-logs/` after `PRTS_CHAT_LOGS_KEEP_DAYS` (default 90); logs over
   5 MB are trimmed, and on Windows `bot.log` / `llama.log` rotate at 10 MB. The bot's per-chat
   reply times are dropped after a day instead of kept forever.
+- PRTS Control: a Clean-up row with two dropdowns (attachments: 1 hour / 1 day / 1 week / Keep
+  all; saved chats: 30 / 90 days / 1 year / Keep all), saved in `cache/cleanup.json`. `--status`
+  shows them.
 
 ### Security
 - Login watch: a DM alert when the token logs in somewhere PRTS didn't start.

@@ -1,19 +1,21 @@
 // Keeps logs/ from growing forever (both systems; Linux's bot log is in the journal, which
 // trims itself). Runs in the bot at start and every 6 hours:
 // - logs/chat-logs/: saved narrator chats (they hold Discord messages) older than
-//   PRTS_CHAT_LOGS_KEEP_DAYS days (default 90; 0 keeps them all) are deleted.
+//   the chosen number of days (PRTS Control's Clean-up row or PRTS_CHAT_LOGS_KEEP_DAYS;
+//   default 90, 0 keeps them all) are deleted.
 // - any logs/*.log over 5 MB is cut down to its last 1 MB. A log another program holds
 //   open (Windows: bot.log, llama.log while running) is skipped; its launcher rotates it.
 import { readdirSync, statSync, rmSync, openSync, readSync, closeSync, writeFileSync } from 'fs'
 import { join } from 'path'
+import { CLEANUP_FILE, readCleanup } from './inbox.ts'
 
 export const LOG_SWEEP_MS = 6 * 60 * 60_000
 export const MAX_LOG_BYTES = 5 * 1024 * 1024
 export const KEEP_LOG_BYTES = 1024 * 1024
 
-export function keepDays(env: Record<string, string | undefined> = process.env): number {
-  const n = Number(env.PRTS_CHAT_LOGS_KEEP_DAYS ?? 90)
-  return Number.isFinite(n) && n >= 0 ? n : 90
+/** Days to keep saved chats: PRTS_CHAT_LOGS_KEEP_DAYS, else PRTS Control's choice, else 90. 0 keeps them. */
+export function keepDays(env: Record<string, string | undefined> = process.env, file = CLEANUP_FILE): number {
+  return readCleanup(env, file).chatLogDays
 }
 
 /** Returns what it did, for the bot log. */

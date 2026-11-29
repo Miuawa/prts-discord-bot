@@ -1,16 +1,42 @@
 // Cleans up inbox/: the pictures and files people send PRTS, saved so Claude can open them.
 // Once Claude has replied in a chat, that chat's files are deleted a little later
 // (AFTER_REPLY_MS, so a reply split into several messages, or one that posts the picture
-// back, can still use them). Anything older than PRTS_INBOX_KEEP_MINUTES is deleted too: files Claude never answered, files
+// back, can still use them). Anything older than the keep time (PRTS Control's Clean-up row,
+// or PRTS_INBOX_KEEP_MINUTES) is deleted too: files Claude never answered, files
 // from before a restart, and files the local model used.
-import { readdirSync, rmSync, statSync } from 'fs'
+import { readdirSync, readFileSync, rmSync, statSync } from 'fs'
 import { join, sep } from 'path'
+import { CACHE_DIR } from './paths.ts'
 
 export const AFTER_REPLY_MS = 10 * 60_000
-/** PRTS_INBOX_KEEP_MINUTES: the longest any file stays (default 60). 0 keeps everything, as before. */
-export function keepMs(env: Record<string, string | undefined> = process.env): number {
-  const n = Number(env.PRTS_INBOX_KEEP_MINUTES ?? 60)
-  return Number.isFinite(n) && n >= 0 ? n * 60_000 : 60 * 60_000
+/** Clean-up choices from PRTS Control (its Clean-up row writes this file). */
+export const CLEANUP_FILE = join(CACHE_DIR, 'cleanup.json')
+export type CleanupSettings = { inboxMinutes: number; chatLogDays: number }
+export const CLEANUP_DEFAULTS: CleanupSettings = { inboxMinutes: 60, chatLogDays: 90 }
+
+/** The keep times: a setting in .env wins, then PRTS Control's choice, then the defaults. 0 = keep everything. */
+export function readCleanup(env: Record<string, string | undefined> = process.env, file = CLEANUP_FILE): CleanupSettings {
+  let f: Record<string, unknown> = {}
+  try {
+    f = JSON.parse(readFileSync(file, 'utf8'))
+  } catch {}
+  const pick = (vals: unknown[], def: number) => {
+    for (const v of vals) {
+      if (v === undefined || v === null || v === '') continue
+      const n = Number(v)
+      if (Number.isFinite(n) && n >= 0) return n
+    }
+    return def
+  }
+  return {
+    inboxMinutes: pick([env.PRTS_INBOX_KEEP_MINUTES, f.inboxMinutes], CLEANUP_DEFAULTS.inboxMinutes),
+    chatLogDays: pick([env.PRTS_CHAT_LOGS_KEEP_DAYS, f.chatLogDays], CLEANUP_DEFAULTS.chatLogDays),
+  }
+}
+
+/** The longest any inbox file stays, in ms (read again at every sweep, so a change applies without a restart). */
+export function keepMs(env: Record<string, string | undefined> = process.env, file = CLEANUP_FILE): number {
+  return readCleanup(env, file).inboxMinutes * 60_000
 }
 export const SWEEP_MS = 10 * 60_000
 
@@ -28,7 +54,7 @@ export class InboxCleaner {
   private now: () => number
   private later: (ms: number, fn: () => void) => Timer
   private log: (s: string) => void
-  private maxAge: number
+  private maxAge: () => number
 
   constructor(
     private dir: string,
@@ -43,12 +69,13 @@ export class InboxCleaner {
         return { cancel: () => clearTimeout(t) }
       })
     this.log = deps.log ?? (() => {})
-    this.maxAge = deps.maxAgeMs ?? keepMs()
+    const fixed = deps.maxAgeMs
+    this.maxAge = fixed === undefined ? () => keepMs() : () => fixed
   }
 
-  /** False when PRTS_INBOX_KEEP_MINUTES=0: nothing is ever deleted. */
+  /** False when the keep time is 0 ("Keep all"): nothing is ever deleted. */
   get enabled(): boolean {
-    return this.maxAge > 0
+    return this.maxAge() > 0
   }
 
   /** Remembers which chat a saved file (and its GIF/video frame sheet) belongs to. */
@@ -82,7 +109,8 @@ export class InboxCleaner {
 
   /** Deletes every inbox file older than the keep time. Returns how many were removed. */
   sweep(): number {
-    if (!this.enabled) return 0
+    const maxAge = this.maxAge()
+    if (maxAge <= 0) return 0
     let names: string[]
     try {
       names = readdirSync(this.dir)
@@ -94,7 +122,7 @@ export class InboxCleaner {
       const p = join(this.dir, name)
       try {
         const st = statSync(p)
-        if (st.isFile() && this.now() - st.mtimeMs > this.maxAge && this.remove(p)) n++
+        if (st.isFile() && this.now() - st.mtimeMs > maxAge && this.remove(p)) n++
       } catch {}
     }
     for (const [chat, set] of this.files) {
