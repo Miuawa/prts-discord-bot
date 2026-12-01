@@ -1,0 +1,20 @@
+{
+  "replies": [
+    {
+      "embeds": [
+        {
+          "author": "PRTS · Event Schedule",
+          "title": "Events and headhunting",
+          "description": "Schedule synchronised with the game data. Times are shown in your own time zone.",
+          "fields": [
+            "Events running now: **Positional Football Championship** · ends <t:…> (<t:…>)\n**A Flurry to the Flame - Rerun** · ends <t:…> (<t:…>)\n↳ Free reward: Terra Research Commission · Featured: Kirin R Yato, Rathalos S Noir Corne",
+            "Events coming up: No announcements on file yet.",
+            "Headhunting now: **Rare Operators useful in all kinds of stages** _(Dual rate-up)_ · ends <t:…> (<t:…>)\n↳ Rate-up: Qiubai, Stainless · 5★: Melanite, Sand Reckoner, Wind Chimes\n**Sharpened By Flame** _(Collaboration)_ · ends <t:…> (<t:…>)\n↳ Rate-up: Kirin R Yato · 5★: Rathalos S Noir Corne\n**Rare Operators useful in all kinds of stages** _(Kernel dual rate-up)_ · ends <t:…> (<t:…>)\n↳ Rate-up: Angelina, Mizuki · 5★: Platinum, Broca, Flint",
+            "Headhunting coming up: **Rare Operators useful in all kinds of stages** _(Dual rate-up)_ · starts <t:…> (<t:…>)\n**Rare Operators useful in all kinds of stages** _(Kernel dual rate-up)_ · starts <t:…> (<t:…>)\n↳ Rate-up: Eyjafjalla, Siege · 5★: Specter, Texas, Firewatch"
+          ],
+          "footer": "Primitive Rhodes Island Terminal Service · Dates from the game data (EN); operators from the Arknights wiki"
+        }
+      ]
+    }
+  ]
+}

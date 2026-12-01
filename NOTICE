@@ -11,8 +11,7 @@ allowlists, access.json), message gating, permission relay and the reply /
 react / edit_message / download_attachment / fetch_messages tools come from
 that plugin. This project split it into a standalone bot (bot.ts) and a
 small MCP bridge (server.ts), and added slash commands, the Arknights tools,
-music, voice lines, API model backends and an add-on module system (with the
-optional roleplay module in modules/roleplay).
+music, voice lines, API model backends and an add-on module system.
 The original files carried no per-file license headers.
 
 Disclaimer: this is an unofficial fan project. It is not affiliated with,

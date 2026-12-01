@@ -1,0 +1,26 @@
+{
+  "replies": [
+    {
+      "embeds": [
+        {
+          "author": "PRTS · Combat Records",
+          "title": "1-7 · The Tyrant",
+          "url": "https://arknights.wiki.gg/wiki/1-7",
+          "description": "**Main story** · 6 Sanity · recommended Lv. 10\n\n*Please combine your Operators' firepower with the Stun Generator on the battlefield to stop the enemy attack. Pay a cost to activate it, damaging and stunning nearby enemies.*",
+          "fields": [
+            "Drops: **Always:** Orirock Cube, Drill Battle Record\n**Sometimes:** Orirock, Sugar Substitute, Ester, Oriron Shard, Diketon, Damaged Device, Pure Gold",
+            "Rewards: **Every clear:** 60 operator EXP · 60 LMD\n**First clear:** Orchid (operator)",
+            "Enemies (41): Originium Slug α ×23 · Soldier ×7 · Rioter ×4 · Cocktail Thrower ×4 · Junkman ×2 · Shielded Soldier\nDetails: `/enemy name:<enemy>`"
+          ],
+          "footer": "Primitive Rhodes Island Terminal Service"
+        }
+      ],
+      "components": [
+        [
+          "Wiki",
+          "Wiki search"
+        ]
+      ]
+    }
+  ]
+}

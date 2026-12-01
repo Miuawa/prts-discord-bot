@@ -22,12 +22,12 @@
 //   can rebuild it daily (see startStoryRefresh); the file is re-read on change.
 // - arknights.wiki.gg MediaWiki API for /wiki and NPC fallbacks.
 // - Images: myrtle.moe CDN (operator art), yuanyan3060 GitHub mirror (avatars).
-import { MessageFlags, type StringSelectMenuInteraction, type ChatInputCommandInteraction, type ButtonInteraction } from 'discord.js'
+import { MessageFlags, type StringSelectMenuInteraction, type ChatInputCommandInteraction, type ButtonInteraction, ActionRowBuilder, ButtonBuilder, ButtonStyle } from 'discord.js'
 import { SECTION, brand, stampEmbeds } from './theme.ts'
 import { baseOpEmbed, cmdBase } from './ark/base.ts'
 import { ensureData, opIndex } from './ark/data.ts'
 import { cmdFarm } from './ark/farm.ts'
-import { HELP, cmdHelp, helpDetail, helpMenu, linksEmbed } from './ark/help.ts'
+import { HELP, cmdHelp, helpDetail, helpGroups, helpMenu, helpPage, linksEmbed } from './ark/help.ts'
 import { embed } from './ark/helpers.ts'
 import { cmdMyrtle } from './ark/myrtle.ts'
 import { cmdOperator, moduleView, operatorCard } from './ark/operator.ts'
@@ -83,6 +83,12 @@ export async function handleArk(i: ChatInputCommandInteraction): Promise<void> {
 }
 
 export async function handleArkButton(i: ButtonInteraction): Promise<void> {
+  // /help pages (ark:help:page:<n>): switch the same message to that page.
+  const hp = /^ark:help:page:(\d+)$/.exec(i.customId)
+  if (hp) {
+    await i.update(stampEmbeds(helpPage(Number(hp[1])), SECTION.help) as any)
+    return
+  }
   const m = /^ark:(mod|modpc|modv|skin|base|op):(.+)$/.exec(i.customId)
   ensureData()
   const o = m && opIndex()?.byId.get(m[2].split(':')[0])
@@ -116,7 +122,16 @@ export async function handleArkSelect(i: StringSelectMenuInteraction): Promise<v
   if (i.customId === 'ark:help') {
     const which = i.values[0]
     const h = HELP.find(x => x.cmd === which)
-    const view = stampEmbeds({ embeds: [which === 'links' ? linksEmbed() : h ? helpDetail(h) : embed('Unknown command')], components: [helpMenu()] }, SECTION.help) as any
+    // The details, with the same group's menu and a way back to the group's page.
+    const page = h ? helpGroups().indexOf(h.group) + 1 : 0
+    const back = new ActionRowBuilder<ButtonBuilder>().addComponents(
+      new ButtonBuilder()
+        .setCustomId(`ark:help:page:${page}`)
+        .setLabel(h ? `◀ ${h.group}` : '◀ Overview')
+        .setStyle(ButtonStyle.Secondary),
+      new ButtonBuilder().setCustomId('ark:help:page:0').setLabel('Overview').setStyle(ButtonStyle.Secondary),
+    )
+    const view = stampEmbeds({ embeds: [which === 'links' ? linksEmbed() : h ? helpDetail(h) : embed('Unknown command')], components: [back, helpMenu(h?.group)] }, SECTION.help) as any
     if (i.message?.flags?.has(MessageFlags.Ephemeral)) await i.update(view)
     else await i.reply({ ...view, flags: MessageFlags.Ephemeral })
     return

@@ -51,6 +51,11 @@ export async function handleArkAutocomplete(i: AutocompleteInteraction): Promise
   const q = String(f.value ?? '')
   let choices: Choice[] = []
   ensureData()
+  if (i.commandName === 'help' && f.name === 'command') {
+    const { helpSuggestions } = await import('./help.ts')
+    await i.respond(helpSuggestions(q)).catch(() => {})
+    return
+  }
   if (i.commandName === 'story' && f.name === 'query') {
     const n = q.trim().toLowerCase()
     const seen = new Set<string>()

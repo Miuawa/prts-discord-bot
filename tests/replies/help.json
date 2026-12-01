@@ -1,0 +1,29 @@
+{
+  "replies": [
+    {
+      "embeds": [
+        {
+          "author": "PRTS · Function List",
+          "title": "Function list",
+          "description": "All systems operational. Welcome home.\nUse ▶ for one page per group of commands, or pick a command from the menu for its options and examples. Every command also has `private:`, so that only you see the reply.",
+          "fields": [
+            "Conversation (AI): /prts",
+            "Utilities: /roll · /remind · /preferences · /archive · /status · /help",
+            "Arknights records: /operator · /tier · /farm · /recruit · /base · /wiki · /story · /skin · /events · /stage · /enemy · /compare · /materials · Useful sites",
+            "Myrtle: /myrtle",
+            "Audio: /music · /music voice",
+            "Security clearance: /clearance"
+          ],
+          "footer": "Primitive Rhodes Island Terminal Service · Commands marked (AI) use the AI; everything else is answered instantly by the bot"
+        }
+      ],
+      "components": [
+        [
+          "◀",
+          "Overview · 1/7",
+          "▶"
+        ]
+      ]
+    }
+  ]
+}

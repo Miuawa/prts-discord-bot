@@ -1,0 +1,11 @@
+{
+  "replies": [
+    {
+      "embeds": [
+        {
+          "description": "```\n> /enemy name: Patriot\n> accessing enemy handbook...\n\n> Patriot\n\nLeader · PT · Sarkaz · Melee · deals Physical damage\n\nHis armor is in disrepair and damaged in many places. The blade of his once sharp halberd is now eroded with rust. However, the indomitable Patriot never capitulates, never backs down, and never shows mercy. He has long struggled with fate, and now resolves to slit the throat of fate.\n\n-- in battle --\nThe last pure-blooded Wendigo. Has extremely high DEF and RES when in Marching stance, and is immune to stuns when in Ruination stance.\n\n-- stats (level 0) --\nHP 45,000 · ATK 1,600 · DEF 500 · RES 45\nAttack interval 4s · Move speed 0.4\nWeight 7 · Life points taken 2\nLevel 1 (some stages): HP 60,000 · ATK 2,000\n\n-- abilities --\n• Greatly increases the ATK and DEF of enemy units\nMarching Stance\n• Gains greatly increased ATK, DEF, and RES. Becomes more likely to be targeted by your units, and normal attacks strike 4 times\n• Enters a revival state when HP drops to 0, continuously dealing True damage to units around him. After a period of time, enters Ruination stance\nRuination Stance\n• Can perform long-ranged attacks\n• Deals Physical damage to the farthest high ground unit\n• Continuously deals True damage to allied units within range\n• Immune to Stun, Frozen, and Levitate\n\n-- immune to (base form) --\nSilence\n\n// primitive rhodes island terminal service · enemy handbook, en game data · portrait from the arknights wiki\n```\n[Patriot](https://arknights.wiki.gg/wiki/Patriot%2FEnemy) · [Character page](https://arknights.wiki.gg/wiki/Patriot)"
+        }
+      ]
+    }
+  ]
+}

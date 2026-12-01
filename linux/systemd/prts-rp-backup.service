@@ -1,0 +1,8 @@
+# Template: linux/install.sh fills in @ROOT@.
+[Unit]
+Description=Back up the PRTS roleplay kit (kept after the module was removed)
+
+[Service]
+Type=oneshot
+EnvironmentFile=-@ROOT@/.env
+ExecStart=@ROOT@/linux/roleplay-kit-backup.sh

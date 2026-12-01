@@ -1,0 +1,11 @@
+{
+  "replies": [
+    {
+      "embeds": [
+        {
+          "description": "```\n> /help command: events\n> accessing function list...\n\n> /events\n\nschedule lists the events and headhunting banners that are running now or start soon, with countdowns. Dates come from the game data and are shown in your own time zone.\nannounce picks the channel where PRTS posts automatic bulletins: new story records, events and headhunting banners when they start (one card each with type, dates, free and featured operators or the 6★ and 5★ rate-ups, the official intro and banner art), and a final notice about a day before they end. Choosing the channel needs Manage Server or clearance level 4 (Staff). Leave channel empty to see the current setting and what gets posted; off:true stops the updates; preview:true shows you what a bulletin looks like with what is running now (anyone can use it).\n\n-- usage --\n/events schedule [show:<all|events|banners>] | announce [channel:<#channel>] [off:true] [preview:true]\n\n-- examples --\n/events schedule\n/events schedule show: banners\n/events announce channel: #news\n/events announce preview: true\n/events announce off: true\n\n// primitive rhodes island terminal service · answered instantly by the bot (no ai)\n```"
+        }
+      ]
+    }
+  ]
+}

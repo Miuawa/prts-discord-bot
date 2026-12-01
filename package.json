@@ -1,6 +1,6 @@
 {
   "name": "prts-discord-bot",
-  "version": "0.2.3",
+  "version": "0.3.0",
   "private": true,
   "description": "Unofficial Arknights-themed Discord bot with a Claude Code narrator bridge",
   "license": "Apache-2.0",
@@ -11,6 +11,7 @@
     "dry-run": "bun src/bot.ts --dry-run",
     "typecheck": "tsc --noEmit",
     "test": "bun test",
+    "replies": "bun tools/replies.ts",
     "format": "biome format --write .",
     "check": "tsc --noEmit && bun test && bun src/bot.ts --dry-run"
   },

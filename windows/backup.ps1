@@ -12,7 +12,7 @@
 # tables, which download again), the Discord state folder (%USERPROFILE%\.claude\
 # channels\discord: token .env, access.json, bridge.key; not inbox\) and
 # %APPDATA%\prts-control\. Not included: the code (it is in git), node_modules,
-# logs, data\ and the roleplay kit (modules\roleplay has its own backup).
+# logs, data\ and the roleplay kit.
 # The zips hold your bot token: they stay in your user folder, never in git.
 # Settings (environment or .env): PRTS_BACKUP_DIR (default %USERPROFILE%\PRTS-backups\bot),
 # PRTS_BACKUP_KEEP (default 7), PRTS_BACKUP_EXTRA (more files or folders, separated by ;).

@@ -1,4 +1,5 @@
 import { clip, ephFlag } from '../common.ts'
+import { terminalFor } from '../style.ts'
 import { MessageFlags, type ChatInputCommandInteraction } from 'discord.js'
 import { COLOR, FOOTER } from '../theme.ts'
 import { type Op, data, ensureData, normName } from './data.ts'
@@ -45,11 +46,19 @@ export async function cmdRecruit(i: ChatInputCommandInteraction, eph: boolean) {
   }
   const good = combos.filter(c => c.min >= 4 || c.tags.includes('Robot')).sort((a, b) => b.min - a.min || a.ops.length - b.ops.length)
   const e = embed(`Recruitment analysis: ${chosen.join(', ')}`)
+  // The scan itself, terminal-style, above the advice.
+  const best = good[0]
+  const scan = [
+    `> scanning tags: ${chosen.join(', ')}`,
+    `> ${combos.length} combination${combos.length === 1 ? '' : 's'} checked · ${good.length} guarantee${good.length === 1 ? 's' : ''} 4★ or better`,
+    best ? `> best: ${best.tags.join(' + ')} → ${best.tags.includes('Robot') && best.min < 4 ? '1★ robot' : `${best.min}★ or better`}` : '> no guaranteed result.',
+  ]
+  const head = terminalFor(i.user.id) ? '```\n' + scan.join('\n').replace(/`/g, '') + '\n```\n' : ''
   if (!good.length) {
-    e.setColor(COLOR.dim).setDescription('No combination guarantees a 4★ or better operator. Recommendation: set the timer to 9:00:00 for experience, or refresh the tags.')
+    e.setColor(COLOR.dim).setDescription(`${head}No combination guarantees a 4★ or better operator. Recommendation: set the timer to 9:00:00 for experience, or refresh the tags.`)
   } else {
-    if (chosen.includes('Top Operator')) e.setColor(COLOR.ok).setDescription('**Top Operator** detected. Set the timer to 9:00:00 and select it. A 6★ operator is guaranteed. Congratulations.')
-    else e.setDescription('Set the timer to **9:00:00** and select one of these tag sets. Minimum rarity is guaranteed.')
+    if (chosen.includes('Top Operator')) e.setColor(COLOR.ok).setDescription(`${head}**Top Operator** detected. Set the timer to 9:00:00 and select it. A 6★ operator is guaranteed. Congratulations.`)
+    else e.setDescription(`${head}Set the timer to **9:00:00** and select one of these tag sets. Minimum rarity is guaranteed.`)
     for (const c of good.slice(0, 12)) {
       const label = c.tags.includes('Robot') && c.min < 4 ? '1★ Robot' : `${c.min}★+`
       e.addFields({

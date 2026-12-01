@@ -67,8 +67,10 @@ type MRosterOp = {
 
 type MPull = { charId: string; star: string; poolId: string; at: number }
 // Myrtle's API keys (limited/regular/special) don't match the site's banner types, so pulls are regrouped by pool id.
-const PULL_KINDS: Record<string, string> = { limited: 'Limited', standard: 'Standard', kernel: 'Kernel', beginner: 'Beginner' }
-const pullKind = (poolId: string) => (/^LIMITED/.test(poolId) ? 'limited' : /^(FESCLASSIC|CLASSIC_DOUBLE)/.test(poolId) ? 'kernel' : /^BOOT/.test(poolId) ? 'beginner' : 'standard')
+const PULL_KINDS: Record<string, string> = { limited: 'Limited', collab: 'Collaboration', standard: 'Standard', kernel: 'Kernel', beginner: 'Beginner' }
+// Pool ids start with the banner type: LIMITED_, LINKAGE_ (collaboration), CLASSIC_/FESCLASSIC_ (kernel), BOOT_ (beginner).
+const pullKind = (poolId: string) =>
+  /^LIMITED/.test(poolId) ? 'limited' : /^LINKAGE/.test(poolId) ? 'collab' : /^(FESCLASSIC|CLASSIC)/.test(poolId) ? 'kernel' : /^BOOT/.test(poolId) ? 'beginner' : 'standard'
 
 // Item names for /myrtle inventory: the game's item table, cached for a day.
 type ItemTable = Record<string, { name: string; rarity: any; sortId: number }>
@@ -286,8 +288,9 @@ export async function cmdMyrtle(i: ChatInputCommandInteraction, eph: boolean) {
     for (const [k, name] of have) {
       const r = data[k].records // newest first
       const n = (s: string) => r.filter(x => x.star === s).length
-      // Limited pity doesn't carry between limited banners, so only count within the latest banner.
-      const scope = k === 'limited' ? r.filter(x => x.poolId === r[0].poolId) : r
+      // Limited and collaboration pity doesn't carry between banners, so only count within the latest one.
+      const own = k === 'limited' || k === 'collab'
+      const scope = own ? r.filter(x => x.poolId === r[0].poolId) : r
       const since = scope.findIndex(x => x.star === '6')
       all += r.length
       for (const x of r) if (x.star === '6') sixes.push({ ...x, kind: name })
@@ -297,8 +300,8 @@ export async function cmdMyrtle(i: ChatInputCommandInteraction, eph: boolean) {
         value: [
           `**${r.length}** pulls`,
           `6★ **${n('6')}** (${((n('6') / r.length) * 100).toFixed(2)}%) · 5★ **${n('5')}** (${((n('5') / r.length) * 100).toFixed(2)}%)`,
-          k === 'limited'
-            ? `**${since < 0 ? scope.length : since}** since last 6★ in the latest banner (resets each limited banner; 0 if it has ended)`
+          own
+            ? `**${since < 0 ? scope.length : since}** since last 6★ in the latest banner (resets each ${k === 'collab' ? 'collaboration' : 'limited'} banner; 0 if it has ended)`
             : since < 0
               ? 'No 6★ yet'
               : `**${since}** since last 6★`,
@@ -394,17 +397,62 @@ export async function cmdMyrtle(i: ChatInputCommandInteraction, eph: boolean) {
   }
 
   if (sub === 'plans') {
-    const pl: { id?: string; operator_id: string; groups?: string[] }[] | null = await myrtleGet(`plans/public?uid=${u.uid}`).catch(() => null)
+    type Plan = {
+      operator_id: string
+      groups?: string[]
+      target_elite?: number
+      target_level?: number
+      target_skill_level?: number
+      target_skills?: { skill_index: number; mastery_level: number }[]
+      target_modules?: { module_id: string; module_stage: number }[]
+      met?: boolean
+    }
+    const [pl, roster] = await Promise.all([
+      myrtleGet(`plans/public?uid=${u.uid}`).catch(() => null) as Promise<Plan[] | null>,
+      (myrtleGet(`roster?uid=${u.uid}`).catch(() => null) as Promise<MRosterOp[] | null>).then(r => r ?? []),
+    ])
     if (!Array.isArray(pl) || !pl.length) return fail(i, `**${tag(u)}** has no public operator plans.`)
-    const groups = new Map<string, string[]>()
-    for (const p of pl) for (const g of p.groups?.length ? p.groups : ['Ungrouped']) groups.set(g, [...(groups.get(g) ?? []), opName(p.operator_id)])
-    const e = embed(`${tag(u)} · Plans`)
-      .setURL(`${myrtleUrl(u.uid)}?tab=plans`)
-      .setThumbnail(myrtleAvatar(u.avatar_id))
-      .setDescription(`**${pl.length}** planned operators. Open the profile for the exact targets.`)
-    for (const [g, names] of [...groups].slice(0, 15)) e.addFields({ name: `${clip(g, 60)} (${names.length})`, value: clip(names.join(' · '), 1000) })
-    e.setFooter({ text: `${FOOTER} · Data from myrtle.moe` })
-    return i.editReply({ embeds: [e] })
+    // Each plan is a build goal: the promotion, level, skill level, masteries and modules the player is working towards.
+    const goal = (p: Plan) => {
+      const m = [...(p.target_skills ?? [])].sort((a, b) => a.skill_index - b.skill_index)
+      return [
+        p.target_elite !== undefined ? `E${p.target_elite} Lv${p.target_level ?? 1}` : '',
+        p.target_skill_level ? `SL${p.target_skill_level}` : '',
+        m.some(x => x.mastery_level > 0) ? `M${m.map(x => x.mastery_level).join('/')}` : '',
+        p.target_modules?.length ? `Mod ${p.target_modules.map(x => modLabel(p.operator_id, { id: x.module_id, level: x.module_stage })).join(', ')}` : '',
+      ]
+        .filter(Boolean)
+        .join(' · ')
+    }
+    const now = (id: string) => {
+      const r = roster.find(x => x.operator_id === id)
+      if (!r) return 'not recruited yet'
+      const m = r.masteries.map(x => x.mastery)
+      const mods = r.modules.filter(x => !x.locked && x.level > 0)
+      return [`E${r.elite} Lv${r.level}`, `SL${r.skill_level}`, m.some(Boolean) ? `M${m.join('/')}` : '', mods.length ? `Mod ${mods.map(x => modLabel(id, x)).join(', ')}` : '']
+        .filter(Boolean)
+        .join(' · ')
+    }
+    const done = pl.filter(p => p.met).length
+    const lines: string[] = []
+    const groups = new Map<string, Plan[]>()
+    for (const p of pl) for (const g of p.groups?.length ? p.groups : ['Plans']) groups.set(g, [...(groups.get(g) ?? []), p])
+    for (const [g, ps] of groups) {
+      if (groups.size > 1 || g !== 'Plans') lines.push(`__**${clip(g, 60)}**__`)
+      for (const p of ps) lines.push(`${p.met ? '✅' : '🎯'} **${opName(p.operator_id)}** → ${goal(p) || 'no targets set'}\n-# Now: ${now(p.operator_id)}`)
+    }
+    const pages = linePages(
+      lines,
+      (body, k, n) =>
+        embed(`${tag(u)} · Plans`)
+          .setURL(`${myrtleUrl(u.uid)}?tab=plans`)
+          .setThumbnail(myrtleAvatar(u.avatar_id))
+          .setDescription(`**${pl.length}** planned · **${done}** reached\n\n${body}`)
+          .setFooter({ text: `${FOOTER} · page ${k + 1} of ${n} · Data from myrtle.moe` }),
+      3200,
+      12,
+    )
+    return i.editReply(paged(pages))
   }
 
   if (sub === 'showcase') {

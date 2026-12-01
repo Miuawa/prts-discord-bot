@@ -180,6 +180,7 @@ export const ARK_COMMANDS = [
             required: false,
             choices: [
               { name: 'Limited', value: 'limited' },
+              { name: 'Collaboration', value: 'collab' },
               { name: 'Standard', value: 'standard' },
               { name: 'Kernel', value: 'kernel' },
               { name: 'Beginner', value: 'beginner' },
@@ -271,7 +272,7 @@ export const ARK_COMMANDS = [
   {
     name: 'help',
     description: 'All commands, what they do and how to use them',
-    options: [{ type: 3, name: 'command', description: 'Show details and examples for one command', required: false, choices: [] as { name: string; value: string }[] }, PRIVATE_OPT],
+    options: [{ type: 3, name: 'command', description: 'Show details and examples for one command', required: false, autocomplete: true }, PRIVATE_OPT],
   },
 ].map(c => ({ ...ANYWHERE, ...c }))
 

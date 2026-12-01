@@ -1,0 +1,18 @@
+{
+  "replies": [
+    {
+      "embeds": [
+        {
+          "description": "```\n> /compare operator1: Saria operator2: Hoshiguma\n> accessing operator comparison...\n\n> Saria vs Hoshiguma\n\nSaria · ★★★★★★ Defender (Guardian)\nHoshiguma · ★★★★★★ Defender (Protector)\n         Saria          Hoshiguma\nHP       3,150          3,850▲\nATK      485▲           430 \nDEF      595            723▲\nRES      10▲            0 \nDP cost  22▲            23 \nBlock    3              3 \nRedeploy 70s            70s \nInterval 1.2s           1.2s \nTier     -              -\nModules  2              2\n\n▲ marks the better value. The operator tabs show modules and the tier sheet's verdict.\n\n// primitive rhodes island terminal service · stats at maximum level, highest promotion, no potential, trust or module bonuses · tier and module grades are fan-made\n```"
+        }
+      ],
+      "components": [
+        [
+          "Saria",
+          "Compare",
+          "Hoshiguma"
+        ]
+      ]
+    }
+  ]
+}

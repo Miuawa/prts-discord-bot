@@ -1,0 +1,14 @@
+{
+  "replies": [
+    {
+      "embeds": [
+        {
+          "author": "PRTS · Personnel Codenames",
+          "title": "Personnel codenames",
+          "description": "No codenames set with /preferences codename yet.\n\nEveryone else is addressed as Doctor. The bot owner is Hierda.",
+          "footer": "Primitive Rhodes Island Terminal Service"
+        }
+      ]
+    }
+  ]
+}

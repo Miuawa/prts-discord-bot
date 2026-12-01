@@ -10,8 +10,7 @@ An unofficial, Arknights-themed Discord bot. Instant commands (operator cards, t
 farming, recruitment, music and more) are answered by the bot itself. `/prts` chat goes to an
 AI of your choice: a [Claude Code](https://code.claude.com) session on your PC (with a Claude
 Pro/Max plan), the Anthropic API, or any OpenAI-compatible model, including one you run
-yourself. Extra features, like the roleplay narrator, are optional
-[modules](#modules).
+yourself. Extra features are optional [modules](#modules).
 
 > **Unofficial fan project.** Not affiliated with, endorsed by or sponsored by Anthropic,
 > Discord, Hypergryph, Studio Montagne or Yostar. No game assets or story text are included;
@@ -31,11 +30,22 @@ yourself. Extra features, like the roleplay narrator, are optional
   `/recruit`, `/base`, `/events`, `/enemy`, `/stage`, `/compare`, `/materials`, `/myrtle`, `/wiki`,
   `/story`, `/help`. Every answer is a compact PRTS card with buttons for details: an operator
   card opens its modules, outfits, base skills and materials; long lists get page buttons.
-- **Utilities**: `/roll` (dice like `2d6+3`, `4d6kh3`, `d%`; coin toss; pick an option), `/remind`, `/status`.
+- **Utilities**: `/roll` (dice like `2d6+3`, `4d6kh3`, `d%`; coin toss; pick an option), `/remind`, `/status`,
+  and `/help` in pages (one per group, with a details menu).
+- **Real-time logging**: "Log to PRTS" (right-click a message › Apps) saves one message;
+  `/log start|end|status` records a channel's conversation; `/archive` lists, opens, renames,
+  seals, redacts and deletes the records.
+- **Preferences**: `/preferences codename` sets what PRTS calls someone ("Welcome home, Texas.");
+  `/preferences terminal on: true` *(work in progress)* shows every answer as plain terminal text
+  instead of cards, for that person only (off by default; `/music` and `/events announce` stay classic).
 - **Voice**: `/music` (local files, uploads, anything `yt-dlp` plays, lyrics) and `/music voice`
   (official operator voice lines).
-- **Talk to PRTS**: `/prts` and the "Ask PRTS" message command, with Discord pairing and
-  allowlist access control.
+- **Talk to PRTS**: `/prts` and the "Ask PRTS" message command, with Discord pairing. Local models
+  can search the web and read links (`PRTS_WEB_SEARCH=on`); with `PRTS_BACKEND=auto` a local
+  model takes over when the Claude narrator stops answering *(work in progress)*.
+- **Security clearance**: everyone can use the instant commands; the AI, music and settings need a
+  clearance level from 0 to 9 (the Doctor's 8 from the game, and 9 for the owner). `/clearance` grants, revokes and
+  blocks from Discord, with cooldowns for lower levels. See [Security clearance](#security-clearance).
 - **Pick your AI**: `claude-code`, `anthropic`, `openai-compatible` or `auto` (Claude when its
   session is up, another model otherwise).
 - **Modules**: add-ons you enable in `.env`, each with its own commands and AI settings.
@@ -48,10 +58,10 @@ yourself. Extra features, like the roleplay narrator, are optional
 
 | Module | What it does | Guide |
 |---|---|---|
-| `roleplay` | `/rp` and roleplay channels with an AI narrator, player roster, away mode, turn reminders, a narrator kit. Can use its own AI, separate from `/prts`. | [modules/roleplay/README.md](modules/roleplay/README.md) |
 | `control` | Desktop tool (Linux): a tray icon and window to start, stop and autostart the bot, the Claude Code narrator and the local model. Not loaded by the bot; install it with its script. | [modules/control/README.md](modules/control/README.md) |
 
-Enable bot modules with `PRTS_MODULES=roleplay` (comma-separated) in `.env` and restart the bot.
+The roleplay module (`/rp`) was removed on 2026-12-01 for a rework; its last version is the
+git tag `roleplay-module-v1`. Enable bot modules with `PRTS_MODULES=<name>` (comma-separated) in `.env` and restart the bot.
 Without `PRTS_MODULES`, none are loaded. Desktop modules like `control` are installed
 separately and don't go in `PRTS_MODULES`. A module from elsewhere goes into
 `modules/<name>/`. To write your own, see [docs/modules.md](docs/modules.md).
@@ -83,7 +93,6 @@ Discord ──► src/bot.ts ── instant commands, music, access control (alw
 | `src/visits.ts` | Visit times for PRTS-style greetings in `/prts`. |
 | `src/music.ts`, `lyrics.ts`, `voice.ts` | Music player, lyrics lookup, voice lines. |
 | `src/env.ts`, `paths.ts` | Settings loading and shared folder locations. |
-| `modules/roleplay/` | The roleplay module, with its narrator kit template. |
 
 The instant commands always answer. When the chosen AI can't answer (for example the Claude
 Code narrator isn't running), AI requests get an "offline" notice.
@@ -138,8 +147,9 @@ The official Claude Code Discord plugin's `/discord:configure <token>` writes th
 
 ### 3. Allow people
 
-Only users in `allowFrom` of `~/.claude/channels/discord/access.json` can use the bot.
-The file format is the one of Anthropic's Discord plugin, so its `/discord:access` skill can
+Everyone can use the instant commands. The AI (`/prts`, "Ask PRTS", chatting by message)
+needs security clearance 3, which users in `allowFrom` of `~/.claude/channels/discord/access.json`
+have (see [Security clearance](#security-clearance)). The file format is the one of Anthropic's Discord plugin, so its `/discord:access` skill can
 manage it (install with `/plugin install discord@claude-plugins-official` in Claude Code):
 
 1. DM the bot; it answers with a pairing code. In Claude Code run `/discord:access pair <code>`.
@@ -153,6 +163,47 @@ Or write the file yourself:
 ```
 
 (Turn on Discord's Developer Mode to copy IDs.)
+
+### Security clearance
+
+Every Discord user has a clearance level from 0 to 9, and each function needs one
+(`src/clearance.ts`). Below it, PRTS answers "Insufficient permissions." with the level needed.
+Level 8 is the Doctor's clearance in the game (Prologue). Above it, PRTS keeps a "special
+permissions level" that not even the Doctor has (Vigilo); here that is 9, the bot owner, titled
+Hierda (Priestess called her "the second being from this civilization to interact with me", 15-12).
+Level 10 is Priestess, PRTS's creator: shown in `/clearance levels`, held by nobody, never granted.
+
+| Level | Title | Unlocks (defaults) |
+|---|---|---|
+| 0 | Revoked | The block list: every command is refused, messages are ignored |
+| 1 | Guest | Everyone: reference commands, `/remind`, `/help`, `/status`, music views (queue, history, lyrics) |
+| 2 | Operator | Music playback and controls, `/music voice` |
+| 3 | Senior Operator | The AI (`/prts`, "Ask PRTS", chat and DMs) and add-on module commands |
+| 4 | Staff | Stop or clear the music, the `/events announce` channel, `/clearance` view others, list, block |
+| 5 | Senior Staff | Add-on module settings, grant and revoke |
+| 6 | Officer | Grant up to 5 |
+| 7 | Elite Operator | Grant up to 6 |
+| 8 | Doctor | Everything except the special permissions, no cooldowns. For trusted friends |
+| 9 | Hierda | The bot owner (the Discord application owner), with the special permissions: the narrator's permission prompts (Allow / Deny, which let the AI act on the PC running PRTS), and `/clearance require`. These always stay at 9 |
+
+Where a level comes from, first match wins: the application owner (9), a record made with
+`/clearance`, `PRTS_OWNER_ID` (8), `RP_OWNER_IDS` (5), `allowFrom` in `access.json` (3), everyone
+else (1). So paired users keep what they had, and pairing still gives new users level 3.
+The level paired users get can be raised by hand with `"pairedLevel": 8` in the `clearance`
+section of `access.json` (for example 8, Doctor, when they are all trusted friends).
+Members with Manage Server count as staff (4) for music stop/clear and the update channel in
+their own server. Opted-in channels (`groups` in `access.json`) keep their own rule for who may talk.
+
+- `/clearance grant|revoke` (level 5+) and `block|unblock` (level 4+) change people below your own
+  level, to a level below your own. `/clearance require` (owner only) changes the level a function needs; the special permissions
+  always stay at 9.
+- Records are kept in `access.json` itself, under its `clearance` key (an older separate
+  `clearance.json` is merged in once at start-up, with `.bak-<date>` copies of both); every change is
+  logged with who made it in `logs/clearance.log`. With `DISCORD_ACCESS_MODE=static` they are read-only.
+- Levels below 4 have cooldowns: instant commands 12 per 30 s, music 8 per 20 s, the AI once per
+  5 s and 40 per hour, add-on modules 10 per minute and 120 per hour (the `roleplay` limit key). The `clearance` key in `access.json` can override them
+  (`"limits"`, `"exemptLevel"`) and the level everyone starts at (`"defaultLevel"`, 1 to 3).
+- `dmPolicy: "disabled"` in `access.json` still closes PRTS to everyone but the owner.
 
 ### 4. Choose the AI for `/prts`
 
@@ -188,8 +239,6 @@ PRTS_MODEL=<model id>
 #PRTS_API_KEY=<key, for cloud APIs>
 ```
 
-The roleplay guide has [step-by-step setups for each of these](modules/roleplay/README.md#3-connect-your-ai);
-they work the same for `/prts` with `PRTS_` instead of `RP_`.
 
 ## Configuration
 
@@ -205,6 +254,9 @@ Settings come from the real environment, then `<repo>/.env` (or `PRTS_ENV_FILE`)
 | `PRTS_ENV_FILE` | `<repo>/.env` | Other location for the repo settings file. |
 | `PRTS_MODULES` | (empty) | Modules to load, comma-separated folder names under `modules/`. |
 | `PRTS_MODULES_DIR` | `<repo>/modules` | Where modules are looked up. |
+| `PRTS_TERMINAL_STYLE` | `off` | `on` makes the terminal look (work in progress) the default for people who never chose with `/preferences terminal`. |
+| `PRTS_WEB_SEARCH` | `off` | `on` lets local and other API models search the web and read links (Exa's free hosted search, no key). |
+| `PRTS_NARRATOR_WAIT`, `PRTS_NARRATOR_RETRY` | `90`, `15` | With `PRTS_BACKEND=auto`: seconds of narrator silence before the fallback model answers, and minutes it keeps answering. |
 | `PRTS_BACKEND` | `claude-code` | Who answers `/prts`: `claude-code`, `anthropic`, `openai-compatible`, `auto`. |
 | `PRTS_AUTO_FALLBACK` | `openai-compatible` | API backend `auto` uses while no narrator is connected. |
 | `PRTS_MODEL` | `claude-sonnet-5-5` (anthropic) / `local` | Model id for the API backend. |
@@ -364,7 +416,9 @@ run) become `bot.old.log` / `llama.old.log` at the next restart once they pass 1
   listens to the official plugin, which has none of these slash commands.
 - **Claude Code bills an API key instead of your subscription**: `ANTHROPIC_API_KEY` is set in
   its environment. Keep that key only in a `.env` file the bot reads, not in your shell profile.
-- **"Not authorized" / "Identity verification failed"**: the user is not in `allowFrom`.
+- **"Insufficient permissions."**: the user's clearance is too low for that function
+  (`/clearance view` shows theirs). **"Identity verification failed"**: they are on the block list,
+  or `dmPolicy` is `disabled`.
 - **Bot exits with code 3**: another copy already holds the bridge port. Stop it first.
 - **Bot exits with code 4** ("not starting: PRTS is running on ..."): PRTS runs on another
   device. Answer the card in your Discord DMs, stop it there, or use takeover (see
@@ -391,7 +445,13 @@ run) become `bot.old.log` / `llama.old.log` at the next restart once they pass 1
 ```bash
 bun run check      # type check, tests (offline, no keys), dry run
 bun run format     # Biome formatter
+bun run replies    # before/after check: what ~20 commands answer, compared with tests/replies/
 ```
+
+`bun run replies` runs a fixed set of commands (no AI, no Discord; it does use the game data,
+wiki and Myrtle) and compares their replies with the saved ones, listing every reply that
+changed with a short diff. After an intended change, `bun run replies --update` saves the new
+baseline. `bun run replies operator` runs only the cases whose name contains "operator".
 
 See [CONTRIBUTING.md](CONTRIBUTING.md).
 

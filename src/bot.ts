@@ -42,6 +42,7 @@ import {
   ActionRowBuilder,
   Routes,
   ActivityType,
+  PermissionFlagsBits,
   type Message,
   type Attachment,
   type Interaction,
@@ -50,32 +51,50 @@ import {
 } from 'discord.js'
 import { randomBytes } from 'crypto'
 import { MUSIC_COMMAND, handleMusic, handleMusicButton, handleMusicSelect, handleMusicAutocomplete } from './music.ts'
-import { COLOR, FRAME_CHARS, SECTION, brand, frameChunks } from './theme.ts'
+import { COLOR, FRAME_CHARS, SECTION, brand, frameChunks, terminalReplies } from './theme.ts'
 import { ephFlag } from './common.ts'
 import { visit } from './visits.ts'
 import { handlePageButton } from './pages.ts'
 import { ARK_COMMANDS, ARK_COMMAND_NAMES, handleArk, handleArkAutocomplete, handleArkButton, handleArkSelect, registerHelp, startStoryRefresh } from './ark.ts'
-import { ARKPLUS_COMMANDS, ARKPLUS_NAMES, handleArkPlus, handleArkPlusAutocomplete, handleArkPlusButton, startAnnouncements, startReminders } from './arkplus.ts'
-import { readAiConfig, aiAvailable, apiBackendFor, describeBackend, type AiConfig } from './ai/config.ts'
+import { ARKPLUS_COMMANDS, ARKPLUS_NAMES, handleArkPlus, handleArkPlusAutocomplete, handleArkPlusButton, scheduleBrief, startAnnouncements, startReminders } from './arkplus.ts'
+import { readAiConfig, aiAvailable, apiBackendFor, describeBackend, type AiConfig, type ApiBackend } from './ai/config.ts'
 import { handleApiTurn, recordUser, recordAssistant, type TurnHooks } from './ai/turns.ts'
 import { probe } from './ai/providers.ts'
-import { CHAT_HOOKS, setCharacterLookup } from './ai/chat.ts'
+import { NarratorFailover } from './ai/failover.ts'
+import { CHAT_HOOKS, setCharacterLookup, setScheduleLookup } from './ai/chat.ts'
 import { imageRefs, type ImageRef } from './ai/images.ts'
-import { loadModules, type PrtsModule, type AiRequest } from './modules.ts'
+import { loadModules, setModuleAdminCheck, type PrtsModule, type AiRequest } from './modules.ts'
+import { Clearance, mergeLegacyFile, setClearance, refusal, musicFeature, moduleFeature, type Feature } from './clearance.ts'
+import { CLEARANCE_COMMAND, handleClearance } from './clearance-command.ts'
+import { PREFERENCES_COMMAND, handlePreferences } from './codename-command.ts'
+import { codenames } from './names.ts'
+import { errorText, sysText, terminalFor } from './style.ts'
+import {
+  ARCHIVE_COMMAND,
+  LOG_COMMAND,
+  LOG_SESSION_COMMAND,
+  handleArchive,
+  handleArchiveAutocomplete,
+  handleArchiveSelect,
+  handleLog,
+  handleLogSession,
+  recordCommandForLog,
+  recordEditForLog,
+  recordForLog,
+} from './archive.ts'
 import { InboxCleaner, readCleanup } from './inbox.ts'
 import { cleanLogs } from './logs.ts'
 import { claimInstance, readMode, restApi, thisCopy, isInteractionCallback, ALREADY_ACKNOWLEDGED, EXIT_OTHER_COPY, type Guard } from './instance.ts'
-import { readFileSync, writeFileSync, mkdirSync, readdirSync, rmSync, statSync, renameSync, realpathSync } from 'fs'
+import { readFileSync, writeFileSync, mkdirSync, readdirSync, rmSync, statSync, renameSync, realpathSync, existsSync } from 'fs'
 import { homedir } from 'os'
 import { execFile } from 'child_process'
 import { join, sep } from 'path'
 
-const STATE_DIR = process.env.DISCORD_STATE_DIR ?? join(homedir(), '.claude', 'channels', 'discord')
-const ACCESS_FILE = join(STATE_DIR, 'access.json')
-const APPROVED_DIR = join(STATE_DIR, 'approved')
+import { ACCESS_FILE, APPROVED_DIR, BOOT_ACCESS, STATE_DIR, STATIC, defaultAccess, loadAccess, pruneExpired, saveAccess, type Access, type GroupPolicy, type PendingEntry } from './access.ts'
+import { chunk, contextBefore, makeFrameSheet, safeAttName } from './media.ts'
+import { narratorStartedAt } from './narrator-process.ts'
 
 const TOKEN = process.env.DISCORD_BOT_TOKEN
-const STATIC = process.env.DISCORD_ACCESS_MODE === 'static'
 
 // --help prints the usage. --dry-run loads every module and builds the slash
 // command list, then exits without a token, without the bridge and without
@@ -122,7 +141,14 @@ for (const m of MODULES) if (m.help?.length) registerHelp(m.help)
 const aiFor = (m?: PrtsModule): AiConfig => m?.ai ?? CORE_AI
 const hooksFor = (m?: PrtsModule): TurnHooks => (m?.turns ? { key: m.name, ...m.turns } : CHAT_HOOKS)
 // /prts on an API model addresses players by their character, from the first module that knows them.
-setCharacterLookup(u => {
+setScheduleLookup(() => scheduleBrief())
+setCharacterLookup((u, id) => {
+  // A /preferences codename first, then the bot owner (clearance 9, titled Hierda), then the roleplay kit's player table.
+  const named = id ? codenames.lookup(undefined, id) : undefined
+  if (named) return named
+  if (id && clearanceStore.isOwner(id)) return 'Hierda'
+  const listed = codenames.lookup(u, undefined)
+  if (listed) return listed
   for (const m of MODULES) {
     const c = m.characterOf?.(u)
     if (c) return c
@@ -161,46 +187,6 @@ const client = new Client({
   allowedMentions: { parse: ['users'], repliedUser: false },
 })
 
-type PendingEntry = {
-  senderId: string
-  chatId: string // DM channel ID — where to send the approval confirm
-  createdAt: number
-  expiresAt: number
-  replies: number
-}
-
-type GroupPolicy = {
-  requireMention: boolean
-  allowFrom: string[]
-}
-
-type Access = {
-  dmPolicy: 'pairing' | 'allowlist' | 'disabled'
-  allowFrom: string[]
-  /** Keyed on channel ID (snowflake), not guild ID. One entry per guild channel. */
-  groups: Record<string, GroupPolicy>
-  pending: Record<string, PendingEntry>
-  mentionPatterns?: string[]
-  // delivery/UX config — optional, defaults live in the reply handler
-  /** Emoji to react with on receipt. Empty string disables. Unicode char or custom emoji ID. */
-  ackReaction?: string
-  /** Which chunks get Discord's reply reference when reply_to is passed. Default: 'first'. 'off' = never thread. */
-  replyToMode?: 'off' | 'first' | 'all'
-  /** Max chars per outbound message before splitting. Default: 2000 (Discord's hard cap). */
-  textChunkLimit?: number
-  /** Split on paragraph boundaries instead of hard char count. */
-  chunkMode?: 'length' | 'newline'
-}
-
-function defaultAccess(): Access {
-  return {
-    dmPolicy: 'pairing',
-    allowFrom: [],
-    groups: {},
-    pending: {},
-  }
-}
-
 const MAX_CHUNK_LIMIT = 2000
 const MAX_ATTACHMENT_BYTES = 25 * 1024 * 1024
 
@@ -228,81 +214,47 @@ function assertSendable(f: string): void {
   }
 }
 
-function readAccessFile(): Access {
+// Security clearance (src/clearance.ts): levels on top of access.json. Paired users
+// (allowFrom) are level 3, everyone else level 1, the bot owner 8.
+// The records live in access.json under "clearance". An old separate clearance.json is
+// merged in once at start-up (with .bak copies of both). If that cannot be done (static
+// mode, or a broken file), the old file keeps being used, so nobody's level changes.
+const LEGACY_CLEARANCE = join(STATE_DIR, 'clearance.json')
+// Never in a dry run: that must not change the live bot's files.
+if (!STATIC && !DRY_RUN)
   try {
-    const raw = readFileSync(ACCESS_FILE, 'utf8')
-    const parsed = JSON.parse(raw) as Partial<Access>
-    return {
-      dmPolicy: parsed.dmPolicy ?? 'pairing',
-      allowFrom: parsed.allowFrom ?? [],
-      groups: parsed.groups ?? {},
-      pending: parsed.pending ?? {},
-      mentionPatterns: parsed.mentionPatterns,
-      ackReaction: parsed.ackReaction,
-      replyToMode: parsed.replyToMode,
-      textChunkLimit: parsed.textChunkLimit,
-      chunkMode: parsed.chunkMode,
-    }
-  } catch (err) {
-    if ((err as NodeJS.ErrnoException).code === 'ENOENT') return defaultAccess()
-    try {
-      renameSync(ACCESS_FILE, `${ACCESS_FILE}.corrupt-${Date.now()}`)
-    } catch {}
-    process.stderr.write(`discord: access.json is corrupt, moved aside. Starting fresh.\n`)
-    return defaultAccess()
+    const r = mergeLegacyFile(ACCESS_FILE, LEGACY_CLEARANCE)
+    if (r !== 'nothing to merge') process.stderr.write(`prts clearance: ${r}\n`)
+  } catch (e) {
+    process.stderr.write(`prts clearance: could not merge clearance.json into access.json (${e}); still using clearance.json\n`)
   }
+const useLegacyClearance = existsSync(LEGACY_CLEARANCE) && loadAccess().clearance === undefined
+const clearanceStore = new Clearance({
+  file: useLegacyClearance ? LEGACY_CLEARANCE : ACCESS_FILE,
+  ...(useLegacyClearance ? {} : { key: 'clearance' }),
+  log: join(import.meta.dir, '..', 'logs', 'clearance.log'),
+  allowFrom: () => loadAccess().allowFrom,
+  rpOwners: (process.env.RP_OWNER_IDS ?? '')
+    .split(',')
+    .map(s => s.trim())
+    .filter(Boolean),
+  deputy: process.env.PRTS_OWNER_ID?.trim() || undefined,
+  readOnly: STATIC,
+})
+setClearance(clearanceStore)
+setModuleAdminCheck(id => clearanceStore.check(id, 'module.admin', { consume: false }).ok)
+/** Has this user at least the level a function needs (no cooldown counted)? */
+const cleared = (id: string, f: Feature) => {
+  const lv = clearanceStore.levelOf(id).level
+  return lv > 0 && lv >= clearanceStore.required(f)
 }
 
-// In static mode, access is snapshotted at boot and never re-read or written.
-// Pairing requires runtime mutation, so it's downgraded to allowlist with a
-// startup warning — handing out codes that never get approved would be worse.
-const BOOT_ACCESS: Access | null = STATIC
-  ? (() => {
-      const a = readAccessFile()
-      if (a.dmPolicy === 'pairing') {
-        process.stderr.write('prts bot: static mode — dmPolicy "pairing" downgraded to "allowlist"\n')
-        a.dmPolicy = 'allowlist'
-      }
-      a.pending = {}
-      return a
-    })()
-  : null
-
-// loadAccess runs on every message, command and reply; re-parse access.json
-// only when the file changed on disk.
-let accessCache: { sig: string; access: Access } | null = null
-function loadAccess(): Access {
-  if (BOOT_ACCESS) return BOOT_ACCESS
-  let sig = ''
-  try {
-    const st = statSync(ACCESS_FILE)
-    sig = `${st.mtimeMs}:${st.size}`
-  } catch {}
-  if (!sig || accessCache?.sig !== sig) accessCache = sig ? { sig, access: readAccessFile() } : null
-  return accessCache?.access ?? readAccessFile()
-}
-
-function saveAccess(a: Access): void {
-  if (STATIC) return
-  mkdirSync(STATE_DIR, { recursive: true, mode: 0o700 })
-  const tmp = ACCESS_FILE + '.tmp'
-  writeFileSync(tmp, JSON.stringify(a, null, 2) + '\n', { mode: 0o600 })
-  renameSync(tmp, ACCESS_FILE)
-}
-
-function pruneExpired(a: Access): boolean {
-  const now = Date.now()
-  let changed = false
-  for (const [code, p] of Object.entries(a.pending)) {
-    if (p.expiresAt < now) {
-      delete a.pending[code]
-      changed = true
-    }
-  }
-  return changed
-}
-
-type GateResult = { action: 'deliver'; access: Access; mod?: PrtsModule } | { action: 'drop' } | { action: 'pair'; code: string; isResend: boolean }
+type GateResult =
+  | { action: 'deliver'; access: Access; mod?: PrtsModule }
+  | { action: 'drop' }
+  | { action: 'pair'; code: string; isResend: boolean }
+  /** Answer once with this refusal (insufficient clearance or a cooldown), then ignore. */
+  | { action: 'refuse'; text: string; key: string }
 
 // Track message IDs we recently sent, so reply-to-bot in guild channels
 // counts as a mention without needing fetchReference().
@@ -340,7 +292,13 @@ function getSlashChat(chatId: string): SlashChat {
 
 // A chat Claude never answered would show "thinking…" forever, so replace
 // the placeholder with a notice while the token still works.
-const UNANSWERED_TEXT = '[PRTS] Response timeout. The narrative core did not answer within the 15-minute window.\n' + 'Please send the request again. I apologize for the inconvenience.'
+const unansweredText = (id: string) =>
+  errorText(
+    id,
+    'response timeout. the narrative core did not answer within 15 minutes.',
+    'Response timeout. The narrative core did not answer within the 15-minute window.',
+    'Please send the request again.',
+  )
 
 // Early notice: if Claude is unreachable (session closed, usage limit hit),
 // the user learns that after 2 minutes instead of waiting 15. The notice
@@ -365,7 +323,7 @@ function pruneSlashChats(): void {
       void s.interaction.editReply({ content: s.api ? SLOW_API_TEXT : SLOW_TEXT }).catch(() => {})
     }
     if (now <= s.expiresAt) continue
-    if (!s.answered) void s.interaction.editReply({ content: UNANSWERED_TEXT }).catch(() => {})
+    if (!s.answered) void s.interaction.editReply({ content: unansweredText(s.interaction.user.id) }).catch(() => {})
     slashChats.delete(id)
   }
   // Reply times are only needed for a day (one entry per chat would otherwise pile up).
@@ -394,10 +352,24 @@ async function gate(msg: Message): Promise<GateResult> {
 
   const senderId = msg.author.id
   const isDM = msg.channel.type === ChannelType.DM
+  const who = clearanceStore.levelOf(senderId)
+  // The block list: ignored everywhere, without an answer.
+  if (who.level <= 0) return { action: 'drop' }
+  // A chat message that reaches the AI counts against the AI cooldown.
+  const deliver = (f: Feature, mod?: PrtsModule): GateResult => {
+    const c = clearanceStore.check(senderId, f)
+    if (c.ok) return { action: 'deliver', access, ...(mod ? { mod } : {}) }
+    return { action: 'refuse', text: refusal(c), key: `${senderId}:${c.reason}` }
+  }
 
   if (isDM) {
-    if (access.allowFrom.includes(senderId)) return { action: 'deliver', access }
-    if (access.dmPolicy === 'allowlist') return { action: 'drop' }
+    if (cleared(senderId, 'ai')) return deliver('ai')
+    // Someone whose clearance was set with /clearance (or who is below the AI level for another
+    // reason than not being paired yet) gets the refusal, not a pairing code.
+    if (who.source !== 'default' || access.dmPolicy === 'allowlist') {
+      const c = clearanceStore.check(senderId, 'ai', { consume: false })
+      return c.ok ? { action: 'drop' } : { action: 'refuse', text: refusal(c), key: `${senderId}:dm` }
+    }
 
     // pairing mode — check for existing non-expired code for this sender
     for (const [code, p] of Object.entries(access.pending)) {
@@ -434,15 +406,15 @@ async function gate(msg: Message): Promise<GateResult> {
   // @mention; a paused channel is ignored.
   const owner = channelOwner(channelId)
   if (owner) {
-    if (owner.state === 'paused' || !access.allowFrom.includes(senderId)) return { action: 'drop' }
-    return { action: 'deliver', access, mod: owner.mod }
+    if (owner.state === 'paused' || !cleared(senderId, 'module.play')) return { action: 'drop' }
+    return deliver('module.play', owner.mod)
   }
   const policy = access.groups[channelId]
   if (!policy) {
     // Replying to one of PRTS's own messages talks to PRTS, even in a channel that is not opted in.
-    if (access.allowFrom.includes(senderId) && (await isReplyToBot(msg))) {
+    if (cleared(senderId, 'ai') && (await isReplyToBot(msg))) {
       repliedChannels.set(channelId, Date.now() + 60 * 60 * 1000) // so the reply tool may answer there
-      return { action: 'deliver', access }
+      return deliver('ai')
     }
     return { action: 'drop' }
   }
@@ -454,7 +426,11 @@ async function gate(msg: Message): Promise<GateResult> {
   if (requireMention && !(await isMentioned(msg, access.mentionPatterns))) {
     return { action: 'drop' }
   }
-  return { action: 'deliver', access }
+  // A channel opted in through access.json keeps its own rule for who may talk (its allowFrom,
+  // or anyone); clearance only adds the block list and the AI cooldown here.
+  const c = clearanceStore.check(senderId, 'ai', { skipLevel: true })
+  if (c.ok) return { action: 'deliver', access }
+  return { action: 'refuse', text: refusal(c), key: `${senderId}:${c.reason}` }
 }
 
 async function isReplyToBot(msg: Message): Promise<boolean> {
@@ -535,31 +511,6 @@ function checkApprovals(): void {
 
 if (!STATIC) setInterval(checkApprovals, 15_000).unref()
 
-// Discord caps messages at 2000 chars (hard limit — larger sends reject).
-// Split long replies, preferring paragraph boundaries when chunkMode is
-// 'newline'.
-
-function chunk(text: string, limit: number, mode: 'length' | 'newline'): string[] {
-  if (text.length <= limit) return [text]
-  const out: string[] = []
-  let rest = text
-  while (rest.length > limit) {
-    let cut = limit
-    if (mode === 'newline') {
-      // Prefer the last double-newline (paragraph), then single newline,
-      // then space. Fall back to hard cut.
-      const para = rest.lastIndexOf('\n\n', limit)
-      const line = rest.lastIndexOf('\n', limit)
-      const space = rest.lastIndexOf(' ', limit)
-      cut = para > limit / 2 ? para : line > limit / 2 ? line : space > 0 ? space : limit
-    }
-    out.push(rest.slice(0, cut))
-    rest = rest.slice(cut).replace(/^\n+/, '')
-  }
-  if (rest) out.push(rest)
-  return out
-}
-
 async function fetchTextChannel(id: string) {
   const ch = await client.channels.fetch(id)
   if (!ch || !ch.isTextBased()) {
@@ -579,7 +530,7 @@ async function fetchAllowedChannel(id: string) {
   const access = loadAccess()
   if (ch.type === ChannelType.DM) {
     const userId = ch.recipientId ?? dmChannelUsers.get(id)
-    if (userId && access.allowFrom.includes(userId)) return ch
+    if (userId && cleared(userId, 'ai')) return ch
   } else {
     const key = ch.isThread() ? (ch.parentId ?? ch.id) : ch.id
     if (key in access.groups) return ch
@@ -603,42 +554,6 @@ async function downloadAttachment(att: Attachment): Promise<string> {
   return path
 }
 
-// att.name is uploader-controlled. It lands inside a [...] annotation in the
-// notification body and inside a newline-joined tool result — both are places
-// where delimiter chars let the attacker break out of the untrusted frame.
-function safeAttName(att: Attachment): string {
-  return (att.name ?? att.id).replace(/[\[\]\r\n;]/g, '_')
-}
-
-const run = (cmd: string, args: string[]) => new Promise<string>((res, rej) => execFile(cmd, args, { timeout: 30_000, windowsHide: true }, (e, out) => (e ? rej(e) : res(String(out)))))
-
-// A GIF or video becomes one PNG sheet of evenly spaced frames, so Claude can see the motion (no audio).
-async function makeFrameSheet(path: string, contentType: string | null): Promise<string | null> {
-  if (!/^(image\/gif|video\/)/.test(contentType ?? '')) return null
-  try {
-    const dur = parseFloat((await run('ffprobe', ['-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', path])).trim())
-    const fps = dur > 0 ? Math.min(12 / dur, 12).toFixed(4) : '1'
-    const out = path.replace(/\.[^.\\/]+$/, '') + '-frames.png'
-    await run('ffmpeg', ['-y', '-v', 'error', '-i', path, '-vf', `fps=${fps},scale=360:-2,tile=4x3`, '-frames:v', '1', out])
-    return out
-  } catch {
-    return null
-  }
-}
-
-// Up to n messages just before one message, as "user: text" lines, for context.
-async function contextBefore(ch: any, id: string, n = 4): Promise<string> {
-  try {
-    const got = await ch.messages.fetch({ before: id, limit: n })
-    return [...got.values()]
-      .reverse()
-      .map((m: Message) => `${m.author.username}: ${(m.content || (m.attachments.size ? '(attachment)' : '')).replace(/[\r\n;]+/g, ' ').slice(0, 200)}`)
-      .join(' | ')
-  } catch {
-    return ''
-  }
-}
-
 // Stores full permission details for "See more" expansion keyed by request_id.
 const pendingPermissions = new Map<string, { tool_name: string; description: string; input_preview: string }>()
 
@@ -652,18 +567,24 @@ function onPermissionRequest(params: { request_id: string; tool_name: string; de
     pendingPermissions.set(request_id, { tool_name, description, input_preview })
     // Unanswered requests would pile up forever; keep the newest 50.
     if (pendingPermissions.size > 50) pendingPermissions.delete(pendingPermissions.keys().next().value!)
-    const access = loadAccess()
-    const text = `[PRTS] Authorization request: \`${tool_name}\`\nThe narrative core requests permission to proceed. Please confirm.`
+    // A system authorization, terminal-style; the Allow / Deny buttons stay below.
+    const promptFor = (id: string) =>
+      terminalFor(id)
+        ? `\`\`\`\n> authorization request\n> tool: ${tool_name.replace(/`/g, "'")}\n> the narrative core requests permission to proceed. please confirm.\n\`\`\``
+        : `[PRTS] Authorization request: \`${tool_name}\`\nThe narrative core requests permission to proceed. Please confirm.`
     const row = new ActionRowBuilder<ButtonBuilder>().addComponents(
       new ButtonBuilder().setCustomId(`perm:more:${request_id}`).setLabel('See more').setStyle(ButtonStyle.Secondary),
       new ButtonBuilder().setCustomId(`perm:allow:${request_id}`).setLabel('Allow').setEmoji('✅').setStyle(ButtonStyle.Success),
       new ButtonBuilder().setCustomId(`perm:deny:${request_id}`).setLabel('Deny').setEmoji('❌').setStyle(ButtonStyle.Danger),
     )
-    for (const userId of access.allowFrom) {
+    // Only people cleared for the narrator's permission prompts (the bot owner, level 9) get them.
+    const to = clearanceStore.atLeast(clearanceStore.required('narrator.permissions'))
+    if (!to.length) process.stderr.write(`prts bot: permission request ${request_id}: nobody is cleared to answer it\n`)
+    for (const userId of to) {
       void (async () => {
         try {
           const user = await client.users.fetch(userId)
-          await user.send({ content: text, components: [row] })
+          await user.send({ content: promptFor(userId), components: [row] })
         } catch (e) {
           process.stderr.write(`permission_request send to ${userId} failed: ${e}\n`)
         }
@@ -716,6 +637,11 @@ function bridgeKeyMatches(given: string | null): boolean {
 let bridge: ServerWebSocket<unknown> | null = null
 export const aiOnline = () => bridge !== null
 
+// Narrator failover: see src/ai/failover.ts.
+const failover = NarratorFailover.fromEnv(process.env, { log: line => process.stderr.write(`prts bot: ${line}\n`) })
+/** Connected and not in failover: AI events go to the narrator. */
+export const narratorAnswering = () => bridge !== null && !failover.active
+
 // Deliver an AI event. The backend settings of the core (or of the module
 // named in meta.module) decide whether it goes to the Claude Code narrator or
 // to an API model. Rejects when it should go to Claude and no session is
@@ -732,6 +658,36 @@ function logChat(line: string): void {
   if (LOG_CHATS) process.stderr.write(`prts chat: ${line}\n`)
 }
 
+type AiEvent = { content: string; meta: Record<string, string>; images?: ImageRef[] }
+function apiTurn(p: AiEvent, api: ApiBackend, cfg: AiConfig, mod: PrtsModule | undefined, recorded = false): void {
+  void handleApiTurn(
+    p,
+    api,
+    cfg,
+    hooksFor(mod),
+    (chat_id, text) => {
+      logChat(`${cfg.label ?? api} replied in ${chat_id}: ${oneLine(text)}`)
+      return runTool('reply', { chat_id, text })
+    },
+    () => {
+      if (p.meta.chat_id.startsWith(SLASH_PREFIX)) return
+      void fetchTextChannel(p.meta.chat_id)
+        .then(ch => ('sendTyping' in ch ? ch.sendTyping() : undefined))
+        .catch(() => {})
+    },
+    recorded,
+  )
+}
+
+// A message went to the narrator: if no narrator reply comes in time, the fallback answers it.
+function watchNarrator(p: AiEvent, cfg: AiConfig, mod: PrtsModule | undefined): void {
+  failover.watch(() => {
+    const s = slashChats.get(p.meta.chat_id)
+    if (s) s.api = true
+    apiTurn(p, cfg.fallback, cfg, mod, true)
+  }, cfg.label ?? cfg.fallback)
+}
+
 function emit(n: { method: string; params: unknown }): Promise<void> {
   if (n.method === 'notifications/claude/channel') {
     const { images, ...forClaude } = n.params as { content: string; meta: Record<string, string>; images?: ImageRef[] }
@@ -739,29 +695,17 @@ function emit(n: { method: string; params: unknown }): Promise<void> {
     n = { ...n, params: forClaude } // images are for API backends only; Claude Code uses download_attachment
     const mod = p.meta.module ? moduleByName.get(p.meta.module) : undefined
     const cfg = aiFor(mod)
-    const api = apiBackendFor(cfg, bridge !== null)
+    const api = apiBackendFor(cfg, narratorAnswering())
     const where = p.meta.command ? `/${p.meta.command}${p.meta.subcommand ? ' ' + p.meta.subcommand : ''}` : `#${p.meta.chat_id}`
     logChat(`${p.meta.user ?? '?'} in ${where} → ${api ? (cfg.label ?? api) : bridge ? 'narrator' : 'nobody (offline)'}: ${oneLine(p.content)}`)
     if (api) {
-      void handleApiTurn(
-        p,
-        api,
-        cfg,
-        hooksFor(mod),
-        (chat_id, text) => {
-          logChat(`${cfg.label ?? api} replied in ${chat_id}: ${oneLine(text)}`)
-          return runTool('reply', { chat_id, text })
-        },
-        () => {
-          if (p.meta.chat_id.startsWith(SLASH_PREFIX)) return
-          void fetchTextChannel(p.meta.chat_id)
-            .then(ch => ('sendTyping' in ch ? ch.sendTyping() : undefined))
-            .catch(() => {})
-        },
-      )
+      apiTurn(p, api, cfg, mod)
       return Promise.resolve()
     }
-    if (bridge) recordUser(p, hooksFor(mod))
+    if (bridge) {
+      recordUser(p, hooksFor(mod))
+      if (cfg.backend === 'auto') watchNarrator(p, cfg, mod)
+    }
   }
   if (!bridge) return Promise.reject(new Error('no Claude session connected'))
   bridge.send(JSON.stringify({ type: 'event', ...n }))
@@ -810,7 +754,10 @@ if (!DRY_RUN)
           }
           if (m.type === 'call') {
             const result = await runTool(String(m.name), (m.args ?? {}) as Record<string, unknown>)
-            if (m.name === 'reply' && !result.isError) recordAssistant(String(m.args?.chat_id ?? ''), String(m.args?.text ?? ''))
+            if (m.name === 'reply' && !result.isError) {
+              recordAssistant(String(m.args?.chat_id ?? ''), String(m.args?.text ?? ''))
+              failover.narratorReplied()
+            }
             logChat(
               m.name === 'reply'
                 ? `narrator replied in ${m.args?.chat_id ?? '?'}${result.isError ? ' (failed)' : ''}: ${oneLine(String(m.args?.text ?? ''))}`
@@ -841,9 +788,13 @@ if (!DRY_RUN)
 const DENIED = '[PRTS] Identity verification failed. Insufficient permissions.\n' + 'This terminal only accepts registered Rhodes Island personnel. Please ask the administrator to grant you access.'
 
 // PRTS voice for the AI half being away (Claude Code not running).
-export const OFFLINE_TEXT =
-  '[PRTS] Conversation module unavailable. The connection to the narrative core has been interrupted.\n' +
-  'Instant functions remain operational: `/help` lists them. Please try again later. I apologize for the inconvenience.'
+export const offlineText = (id?: string) =>
+  errorText(
+    id,
+    'narrative core unreachable.',
+    'Conversation module unavailable. The connection to the narrative core has been interrupted.',
+    'Instant functions remain operational: `/help` lists them. Please try again later.',
+  )
 
 // When Claude last answered in each chat, and when the bot/bridge came up.
 // Used by the slow-reply notice for plain messages and by /status.
@@ -1074,6 +1025,9 @@ const SLASH_COMMANDS = [
 SLASH_COMMANDS.push(...(ARK_COMMANDS as any[]))
 SLASH_COMMANDS.push(...ARKPLUS_COMMANDS)
 SLASH_COMMANDS.push(MUSIC_COMMAND as any)
+SLASH_COMMANDS.push(CLEARANCE_COMMAND as any)
+SLASH_COMMANDS.push(PREFERENCES_COMMAND as any)
+SLASH_COMMANDS.push(ARCHIVE_COMMAND as any, LOG_SESSION_COMMAND as any, LOG_COMMAND as any)
 for (const m of MODULES) SLASH_COMMANDS.push(...((m.commands ?? []) as any[]))
 SLASH_COMMANDS.push({
   name: 'Ask PRTS',
@@ -1099,11 +1053,18 @@ async function registerSlashCommands(appId: string): Promise<void> {
 }
 
 // Gate on the person who used the command or button, never on the channel:
-// user installs work in servers we don't control. Sends the refusal itself.
-async function denyUnlisted(interaction: Interaction): Promise<boolean> {
-  const access = loadAccess()
-  if (access.dmPolicy !== 'disabled' && access.allowFrom.includes(interaction.user.id)) return false
-  if (interaction.isRepliable()) await interaction.reply({ content: DENIED, flags: MessageFlags.Ephemeral }).catch(() => {})
+// user installs work in servers we don't control. Every command, button and menu
+// needs the clearance level of its function (src/clearance.ts). Sends the refusal itself.
+async function denied(interaction: Interaction, f: Feature): Promise<boolean> {
+  // dmPolicy "disabled" in access.json still shuts PRTS for everyone but the owner.
+  if (loadAccess().dmPolicy === 'disabled' && !clearanceStore.isOwner(interaction.user.id)) {
+    if (interaction.isRepliable()) await interaction.reply({ content: DENIED, flags: MessageFlags.Ephemeral }).catch(() => {})
+    return true
+  }
+  const manageServer = !!interaction.inGuild() && !!interaction.memberPermissions?.has(PermissionFlagsBits.ManageGuild)
+  const c = clearanceStore.check(interaction.user.id, f, { manageServer })
+  if (c.ok) return false
+  if (interaction.isRepliable()) await interaction.reply({ content: refusal(c), flags: MessageFlags.Ephemeral }).catch(() => {})
   return true
 }
 
@@ -1128,7 +1089,7 @@ async function saveAttachments(atts: Attachment[], chatId: string): Promise<Reco
 
 /** Hands a slash command to the AI. `mod` and `req` are set for a module command that asked for the AI. */
 async function handleSlash(interaction: ChatInputCommandInteraction | MessageContextMenuCommandInteraction, mod?: PrtsModule, req?: AiRequest): Promise<void> {
-  if (!mod && (await denyUnlisted(interaction))) return
+  if (!mod && (await denied(interaction, 'ai'))) return
 
   const command = interaction.commandName
   let text: string
@@ -1167,7 +1128,7 @@ async function handleSlash(interaction: ChatInputCommandInteraction | MessageCon
   }
   const ephemeral = interaction.isChatInputCommand() && command === 'prts' ? (interaction.options.getBoolean('private') ?? false) : false
   if (!aiAvailable(aiFor(mod), aiOnline())) {
-    await interaction.reply({ content: OFFLINE_TEXT, flags: MessageFlags.Ephemeral }).catch(() => {})
+    await interaction.reply({ content: offlineText(interaction.user.id), flags: MessageFlags.Ephemeral }).catch(() => {})
     return
   }
 
@@ -1185,7 +1146,7 @@ async function handleSlash(interaction: ChatInputCommandInteraction | MessageCon
     ephemeral,
     answered: false,
     expiresAt: Date.now() + SLASH_TTL_MS - 30_000, // small safety margin
-    api: apiBackendFor(aiFor(mod), aiOnline()) !== null,
+    api: apiBackendFor(aiFor(mod), narratorAnswering()) !== null,
     framed: !mod && (interaction.isMessageContextMenuCommand() || (interaction.isChatInputCommand() && command === 'prts' && interaction.options.getString('style') !== 'normal')),
   })
 
@@ -1218,7 +1179,39 @@ async function handleSlash(interaction: ChatInputCommandInteraction | MessageCon
 }
 
 client.on('interactionCreate', async (interaction: Interaction) => {
+  // People who chose the terminal look (/preferences terminal on: true) get every answer terminal-style:
+  // system lines as "> …" / "error: …", and command cards opening with the command typed back.
+  // Buttons and menus keep the look their message already has (a shared panel must not switch
+  // style because someone with the terminal look pressed a button); commands follow the person.
+  const onCard = interaction.isMessageComponent() ? String(interaction.message.embeds[0]?.description ?? interaction.message.content ?? '').startsWith('```') : null
+  // Things that are not terminal output by nature stay classic for everyone: the music player and
+  // the update channel (/events announce) live in the channel for all to see.
+  const sub = interaction.isChatInputCommand() ? interaction.options.getSubcommand(false) : null
+  const channelThing = interaction.isChatInputCommand() && (interaction.commandName === 'music' || (interaction.commandName === 'events' && sub === 'announce'))
+  if (interaction.isRepliable() && !channelThing && (onCard ?? terminalFor(interaction.user.id))) {
+    const flat = (opts: readonly any[]): string[] =>
+      opts.flatMap(o => (o.options ? [o.name, ...flat(o.options)] : o.value === undefined ? [o.name] : [`${o.name}: ${o.user?.username ?? o.channel?.name ?? o.value}`]))
+    const echo = interaction.isChatInputCommand()
+      ? `> /${interaction.commandName} ${flat(interaction.options.data).join(' ')}`.trim()
+      : interaction.isMessageContextMenuCommand()
+        ? `> ${interaction.commandName.toLowerCase()}`
+        : undefined
+    terminalReplies(interaction, echo, {
+      user: id => client.users.cache.get(id)?.username,
+      channel: id => (client.channels.cache.get(id) as any)?.name,
+    })
+  }
+  // A running /log records the commands used in its channel too (what was typed, not private ones).
+  if (interaction.isChatInputCommand() || interaction.isMessageContextMenuCommand()) recordCommandForLog(interaction)
   if (interaction.isAutocomplete()) {
+    if (clearanceStore.levelOf(interaction.user.id).level <= 0) {
+      await interaction.respond([]).catch(() => {})
+      return
+    }
+    if (interaction.commandName === 'archive') {
+      await handleArchiveAutocomplete(interaction).catch(() => {})
+      return
+    }
     if (interaction.commandName === 'music') {
       await handleMusicAutocomplete(interaction).catch(() => {})
       return
@@ -1234,32 +1227,67 @@ client.on('interactionCreate', async (interaction: Interaction) => {
       )
     return
   }
+  if (
+    (interaction.isChatInputCommand() && (interaction.commandName === 'archive' || interaction.commandName === 'log')) ||
+    (interaction.isMessageContextMenuCommand() && interaction.commandName === 'Log to PRTS')
+  ) {
+    if (await denied(interaction, 'reference')) return
+    const run = interaction.isMessageContextMenuCommand()
+      ? handleLog(interaction)
+      : interaction.commandName === 'log'
+        ? handleLogSession(interaction as ChatInputCommandInteraction)
+        : handleArchive(interaction as ChatInputCommandInteraction)
+    await run.catch(async e => {
+      process.stderr.write(`discord: archive failed: ${e}\n`)
+      const msg = { content: errorText(interaction.user.id, 'database unavailable.', 'The database is unavailable. I apologize.'), flags: MessageFlags.Ephemeral } as const
+      await (interaction.deferred || interaction.replied ? interaction.followUp(msg) : interaction.reply(msg)).catch(() => {})
+    })
+    return
+  }
+  if (interaction.isChatInputCommand() && interaction.commandName === 'preferences') {
+    if (await denied(interaction, 'reference')) return
+    await handlePreferences(interaction).catch(async e => {
+      process.stderr.write(`discord: preferences failed: ${e}\n`)
+      const msg = { content: errorText(interaction.user.id, 'personnel records unavailable.', 'Personnel records unavailable. I apologize.'), flags: MessageFlags.Ephemeral } as const
+      await (interaction.deferred || interaction.replied ? interaction.followUp(msg) : interaction.reply(msg)).catch(() => {})
+    })
+    return
+  }
+  if (interaction.isChatInputCommand() && interaction.commandName === 'clearance') {
+    if (await denied(interaction, 'reference')) return
+    await handleClearance(interaction).catch(async e => {
+      process.stderr.write(`discord: clearance failed: ${e}\n`)
+      const msg = { content: errorText(interaction.user.id, 'clearance records unavailable.', 'Clearance records unavailable. I apologize.'), flags: MessageFlags.Ephemeral } as const
+      await (interaction.deferred || interaction.replied ? interaction.followUp(msg) : interaction.reply(msg)).catch(() => {})
+    })
+    return
+  }
   if (interaction.isChatInputCommand() && ARKPLUS_NAMES.has(interaction.commandName)) {
-    if (await denyUnlisted(interaction)) return
+    if (await denied(interaction, 'reference')) return
     await handleArkPlus(interaction).catch(async e => {
       process.stderr.write(`discord: command ${interaction.commandName} failed: ${e}\n`)
-      const msg = { content: '[PRTS] Record retrieval error. I apologize.', flags: MessageFlags.Ephemeral } as const
+      const msg = { content: errorText(interaction.user.id, 'record retrieval failed.', 'Record retrieval error. I apologize.'), flags: MessageFlags.Ephemeral } as const
       await (interaction.deferred || interaction.replied ? interaction.followUp(msg) : interaction.reply(msg)).catch(() => {})
     })
     return
   }
   if (interaction.isChatInputCommand() && ARK_COMMAND_NAMES.has(interaction.commandName)) {
-    if (await denyUnlisted(interaction)) return
+    if (await denied(interaction, 'reference')) return
     await handleArk(interaction).catch(async e => {
       process.stderr.write(`discord: ark command ${interaction.commandName} failed: ${e}
 `)
-      const msg = { content: '[PRTS] Record retrieval error. I apologize.', flags: MessageFlags.Ephemeral } as const
+      const msg = { content: errorText(interaction.user.id, 'record retrieval failed.', 'Record retrieval error. I apologize.'), flags: MessageFlags.Ephemeral } as const
       await (interaction.deferred || interaction.replied ? interaction.followUp(msg) : interaction.reply(msg)).catch(() => {})
     })
     return
   }
   if (interaction.isChatInputCommand() && interaction.commandName === 'status') {
-    if (await denyUnlisted(interaction)) return
+    if (await denied(interaction, 'reference')) return
     await handleStatus(brand(interaction, SECTION.status)).catch(e => process.stderr.write(`discord: status failed: ${e}\n`))
     return
   }
   if (interaction.isChatInputCommand() && interaction.commandName === 'music') {
-    if (await denyUnlisted(interaction)) return
+    if (await denied(interaction, musicFeature(interaction.options.getSubcommand(false) ?? ''))) return
     await handleMusic(interaction).catch(async e => {
       process.stderr.write(`discord: handleMusic failed: ${e}
 `)
@@ -1270,13 +1298,13 @@ client.on('interactionCreate', async (interaction: Interaction) => {
   }
   const mod = interaction.isChatInputCommand() ? moduleByCommand.get(interaction.commandName) : undefined
   if (mod && interaction.isChatInputCommand()) {
-    if (await denyUnlisted(interaction)) return
+    if (await denied(interaction, moduleFeature(mod.clearance, interaction.options.getSubcommand(false)))) return
     let req: AiRequest | void
     try {
       req = await mod.onCommand?.(interaction, client)
     } catch (e) {
       process.stderr.write(`prts bot: module ${mod.name} command /${interaction.commandName} failed: ${e}\n`)
-      const msg = { content: `[PRTS] Module error (${mod.name}). I apologize.`, flags: MessageFlags.Ephemeral } as const
+      const msg = { content: errorText(interaction.user.id, `module ${mod.name} failed.`, `Module error (${mod.name}). I apologize.`), flags: MessageFlags.Ephemeral } as const
       await (interaction.deferred || interaction.replied ? interaction.followUp(msg) : interaction.reply(msg)).catch(() => {})
       return
     }
@@ -1288,12 +1316,17 @@ client.on('interactionCreate', async (interaction: Interaction) => {
     return
   }
   if (interaction.isStringSelectMenu() && (interaction.customId.startsWith('ark:outfit:') || interaction.customId === 'ark:help')) {
-    if (await denyUnlisted(interaction)) return
+    if (await denied(interaction, 'reference')) return
     await handleArkSelect(interaction).catch(e => process.stderr.write(`discord: ark select failed: ${e}\n`))
     return
   }
+  if (interaction.isStringSelectMenu() && interaction.customId === 'archive:open') {
+    if (await denied(interaction, 'reference')) return
+    await handleArchiveSelect(interaction).catch(e => process.stderr.write(`discord: archive menu failed: ${e}\n`))
+    return
+  }
   if (interaction.isStringSelectMenu() && interaction.customId.startsWith('music:pick:')) {
-    if (await denyUnlisted(interaction)) return
+    if (await denied(interaction, 'music.play')) return
     await handleMusicSelect(interaction).catch(e =>
       process.stderr.write(`discord: music select failed: ${e}
 `),
@@ -1308,21 +1341,22 @@ client.on('interactionCreate', async (interaction: Interaction) => {
     return
   }
   if (interaction.customId.startsWith('page:')) {
+    if (await denied(interaction, 'reference')) return
     await handlePageButton(interaction).catch(e => process.stderr.write(`discord: page button failed: ${e}\n`))
     return
   }
   if (interaction.customId.startsWith('arkp:')) {
-    if (await denyUnlisted(interaction)) return
+    if (await denied(interaction, 'reference')) return
     await handleArkPlusButton(interaction).catch(e => process.stderr.write(`discord: arkplus button failed: ${e}\n`))
     return
   }
   if (interaction.customId.startsWith('ark:')) {
-    if (await denyUnlisted(interaction)) return
+    if (await denied(interaction, 'reference')) return
     await handleArkButton(interaction).catch(e => process.stderr.write(`discord: ark button failed: ${e}\n`))
     return
   }
   if (interaction.customId.startsWith('music:')) {
-    if (await denyUnlisted(interaction)) return
+    if (await denied(interaction, musicFeature(interaction.customId.slice('music:'.length)))) return
     await handleMusicButton(interaction).catch(e =>
       process.stderr.write(`discord: music button failed: ${e}
 `),
@@ -1331,7 +1365,7 @@ client.on('interactionCreate', async (interaction: Interaction) => {
   }
   const m = /^perm:(allow|deny|more):([a-km-z]{5})$/.exec(interaction.customId)
   if (!m) return
-  if (await denyUnlisted(interaction)) return
+  if (await denied(interaction, 'narrator.permissions')) return
   const [, behavior, request_id] = m
 
   if (behavior === 'more') {
@@ -1347,7 +1381,10 @@ client.on('interactionCreate', async (interaction: Interaction) => {
     } catch {
       prettyInput = input_preview
     }
-    const expanded = `[PRTS] Authorization request: ${tool_name}\n\n` + `tool_name: ${tool_name}\n` + `description: ${description}\n` + `input_preview:\n${prettyInput}`
+    const tick = (t: string) => t.replace(/```/g, "'''")
+    const expanded = terminalFor(interaction.user.id)
+      ? '```\n' + `> authorization request\n> tool: ${tick(tool_name)}\n> description: ${tick(description).slice(0, 400)}\n> input:\n${tick(prettyInput).slice(0, 1300)}` + '\n```'
+      : `[PRTS] Authorization request: ${tool_name}\n\n` + `tool_name: ${tool_name}\n` + `description: ${description}\n` + `input_preview:\n${prettyInput}`
     const row = new ActionRowBuilder<ButtonBuilder>().addComponents(
       new ButtonBuilder().setCustomId(`perm:allow:${request_id}`).setLabel('Allow').setEmoji('✅').setStyle(ButtonStyle.Success),
       new ButtonBuilder().setCustomId(`perm:deny:${request_id}`).setLabel('Deny').setEmoji('❌').setStyle(ButtonStyle.Danger),
@@ -1367,7 +1404,14 @@ client.on('interactionCreate', async (interaction: Interaction) => {
   await interaction.update({ content: `${interaction.message.content}\n\n${label}`, components: [] }).catch(() => {})
 })
 
+// A running /log also takes edits: PRTS's slash answers replace its "thinking…" message.
+client.on('messageUpdate', (_old, msg) => {
+  recordEditForLog(msg as Message).catch(e => process.stderr.write(`prts log: ${e}\n`))
+})
+
 client.on('messageCreate', msg => {
+  // A running /log records every message in its channel, PRTS's own replies included.
+  recordForLog(msg).catch(e => process.stderr.write(`prts log: ${e}\n`))
   if (msg.author.bot) return
   handleInbound(msg).catch(e => process.stderr.write(`discord: handleInbound failed: ${e}\n`))
 })
@@ -1388,7 +1432,7 @@ function watchPlainReply(msg: Message, chat_id: string, cfg: AiConfig): void {
     if ((lastReplyAt.get(chat_id) ?? 0) >= sentAt) return
     if (Date.now() - (offlineNoticeAt.get(chat_id) ?? 0) <= 10 * 60_000) return
     offlineNoticeAt.set(chat_id, Date.now())
-    const text = !aiAvailable(cfg, aiOnline()) ? OFFLINE_TEXT : apiBackendFor(cfg, aiOnline()) ? SLOW_API_TEXT.replace('replace this notice', 'follow') : PLAIN_SLOW_TEXT
+    const text = !aiAvailable(cfg, aiOnline()) ? offlineText(msg.author.id) : apiBackendFor(cfg, narratorAnswering()) ? SLOW_API_TEXT.replace('replace this notice', 'follow') : PLAIN_SLOW_TEXT
     void msg.reply({ content: text, allowedMentions: { repliedUser: false } }).catch(() => {})
   }, PLAIN_SLOW_MS).unref()
 }
@@ -1401,93 +1445,74 @@ const fmtSpan = (ms: number) => {
 }
 const rel = (t: number) => `<t:${Math.floor(t / 1000)}:R>`
 
-// When the narrator (the Claude Code session) itself started, read from its process.
-// The bridge time above only says when it last connected to the bot, which resets on every bot restart.
-const narratorStartedAt = (): Promise<number | null> => (process.platform === 'win32' ? narratorStartedAtWindows() : narratorStartedAtLinux())
-
-// Linux: find the claude process started with --dangerously-load-development-channels in /proc;
-// its start time is field 22 of /proc/<pid>/stat, in clock ticks since boot.
-function narratorStartedAtLinux(): Promise<number | null> {
-  try {
-    const bootSec = Number(/^btime (\d+)$/m.exec(readFileSync('/proc/stat', 'utf8'))?.[1])
-    const HZ = 100 // USER_HZ is 100 on every mainstream Linux build
-    let best: number | null = null
-    for (const pid of readdirSync('/proc')) {
-      if (!/^\d+$/.test(pid)) continue
-      let cmd: string
-      try {
-        cmd = readFileSync(`/proc/${pid}/cmdline`, 'utf8')
-      } catch {
-        continue
-      }
-      const args = cmd.split('\0')
-      if (!args.includes('--dangerously-load-development-channels')) continue
-      if (!args.slice(0, 2).some(a => /(^|\/)claude(\.exe|\.js)?$|claude-code/.test(a))) continue
-      const stat = readFileSync(`/proc/${pid}/stat`, 'utf8')
-      const fields = stat.slice(stat.lastIndexOf(')') + 2).split(' ')
-      const ticks = Number(fields[19]) // field 22 overall; fields[0] is field 3
-      const t = (bootSec + ticks / HZ) * 1000
-      if (Number.isFinite(t) && (best === null || t < best)) best = t
-    }
-    return Promise.resolve(best)
-  } catch {
-    return Promise.resolve(null)
-  }
-}
-
-const narratorStartedAtWindows = (): Promise<number | null> =>
-  new Promise(resolve => {
-    const ps =
-      "Get-CimInstance Win32_Process | Where-Object { $_.Name -eq 'claude.exe' -and $_.CommandLine -like '*--dangerously-load-development-channels*' } | Sort-Object CreationDate | Select-Object -First 1 | ForEach-Object { [DateTimeOffset]::new($_.CreationDate).ToUnixTimeMilliseconds() }"
-    execFile('powershell.exe', ['-NoProfile', '-Command', ps], { timeout: 8000, windowsHide: true }, (err, out) => {
-      const t = Number(String(out).trim())
-      resolve(err || !Number.isFinite(t) || t <= 0 ? null : t)
-    })
-  })
-
 async function handleStatus(interaction: ChatInputCommandInteraction): Promise<void> {
   await interaction.deferReply({ flags: MessageFlags.Ephemeral })
   const waiting = [...slashChats.values()].filter(s => !s.answered).length
   const online = aiOnline()
   const started = online ? await narratorStartedAt() : null
   // One line per distinct AI route: /prts and the roleplay module usually share one, so it is listed once.
-  const name = (cfg: typeof CORE_AI) => (b: ReturnType<typeof apiBackendFor> & string) => (b === 'anthropic' ? 'Anthropic API' : (cfg.label ?? 'local model'))
+  const name = (cfg: typeof CORE_AI) => (b: ReturnType<typeof apiBackendFor> & string) =>
+    b === 'anthropic' ? 'Anthropic API' : `${cfg.label ?? 'local model'}${cfg.webSearch ? ', with web search' : ''}`
   const routes = new Map<string, string[]>()
   for (const { who, cfg } of [{ who: '/prts', cfg: CORE_AI }, ...MODULES.filter(m => m.ai).map(m => ({ who: m.name, cfg: m.ai! }))]) {
-    const api = apiBackendFor(cfg, online)
+    const api = apiBackendFor(cfg, narratorAnswering())
     const check = api ? await probe(api, cfg) : ''
     const reachable = /reachable|key set/.test(check) && !/not reachable|no API key/.test(check)
     const now = api ? `${name(cfg)(api)} (${reachable ? 'reachable' : 'not reachable'})` : online ? 'Claude narrator' : 'nobody (narrator offline)'
-    const backup = cfg.backend === 'auto' ? ` · backup: ${name(cfg)(cfg.fallback)}` : ''
-    const line = `answering now: **${now}**${backup}`
+    const switched = online && api && cfg.backend === 'auto' ? ` (narrator not answering, retry in ${fmtSpan(Math.max(0, failover.retryAt - Date.now()))})` : ''
+    const backup = cfg.backend === 'auto' ? `${switched} · backup: ${name(cfg)(cfg.fallback)}` : ''
+    const line = `${now}${backup}`
     routes.set(line, [...(routes.get(line) ?? []), who])
   }
   const ok = online || CORE_AI.backend !== 'claude-code'
+  // A system readout, like the PRTS terminal: one "> key  value" line each, nothing clickable needed.
+  const pad = (k: string) => `> ${k}`.padEnd(18)
+  const host = guard && cleared(interaction.user.id, 'ai') ? ` · host ${guard.holder.host}` : ''
+  const readout = [
+    '> self-verification...',
+    `${pad('terminal')}operational · uptime ${fmtSpan(Date.now() - botStartedAt)}${host}`,
+    `${pad('narrative core')}${online ? `online${started ? ` · uptime ${fmtSpan(Date.now() - started)}` : ''}` : 'offline'}`,
+    ...[...routes].map(([line, who]) => `${pad(who.join(', '))}${line}`),
+    `${pad('last reply')}${lastAnyReplyAt ? `${fmtSpan(Date.now() - lastAnyReplyAt)} ago` : 'none since start-up'}`,
+    `${pad('requests')}${waiting} waiting`,
+    '',
+    ok ? '> all systems operational.' : 'error: narrative core not responding. instant functions remain operational.',
+  ]
   const e = new EmbedBuilder()
     .setColor(ok ? COLOR.info : COLOR.warn)
     .setTitle('System status report')
-    .setDescription(
+    .setFooter({ text: 'Primitive Rhodes Island Terminal Service · Is there anything else? I am always happy to help.' })
+  if (terminalFor(interaction.user.id)) e.setDescription('```\n' + readout.join('\n').replace(/```/g, '') + '\n```')
+  // The classic card (/preferences terminal on: false).
+  else
+    e.setDescription(
       ok
         ? 'Self-verification complete. System logic is functioning correctly. All systems operational.'
         : 'Self-verification complete. The narrative core is not responding; instant functions remain operational.',
-    )
-    .addFields(
-      { name: 'Terminal (instant commands)', value: `Operational · uptime ${fmtSpan(Date.now() - botStartedAt)}${guard ? ` · running on **${guard.holder.host}**` : ''}` },
-      {
-        name: 'Narrative core',
-        value: online ? `Online${started ? ` · uptime ${fmtSpan(Date.now() - started)}` : ''}` : 'Offline',
-      },
+    ).addFields(
+      { name: 'Terminal (instant commands)', value: `Operational · uptime ${fmtSpan(Date.now() - botStartedAt)}${host ? ` · running on **${guard!.holder.host}**` : ''}` },
+      { name: 'Narrative core', value: online ? `Online${started ? ` · uptime ${fmtSpan(Date.now() - started)}` : ''}` : 'Offline' },
       { name: 'AI answers', value: [...routes].map(([line, who]) => `${who.join(' and ')}: ${line}`).join('\n') },
       { name: 'Activity', value: `Last reply ${lastAnyReplyAt ? rel(lastAnyReplyAt) : 'none since start-up'} · ${waiting} request${waiting === 1 ? '' : 's'} awaiting an answer` },
     )
-    .setFooter({ text: 'Primitive Rhodes Island Terminal Service · Is there anything else? I am always happy to help.' })
   await interaction.editReply({ embeds: [e] })
 }
+
+const refusedAt = new Map<string, number>()
 
 async function handleInbound(msg: Message): Promise<void> {
   const result = await gate(msg)
 
   if (result.action === 'drop') return
+
+  if (result.action === 'refuse') {
+    // Once per 10 minutes per person and reason, so a refusal never turns into spam.
+    if (Date.now() - (refusedAt.get(result.key) ?? 0) < 10 * 60_000) return
+    refusedAt.set(result.key, Date.now())
+    if (refusedAt.size > 2000) for (const [k, t] of refusedAt) if (Date.now() - t > 10 * 60_000) refusedAt.delete(k)
+    await msg.reply({ content: result.text, allowedMentions: { repliedUser: false } }).catch(() => {})
+    return
+  }
 
   if (result.action === 'pair') {
     const lead = result.isResend ? '[PRTS] Identity verification still pending.' : '[PRTS] Identity verification required. This terminal does not recognize you yet.'
@@ -1509,7 +1534,7 @@ async function handleInbound(msg: Message): Promise<void> {
   // pending permission request, emit the structured event instead of
   // relaying as chat. The sender is already gate()-approved at this point
   // (non-allowlisted senders were dropped above), so we trust the reply.
-  const permMatch = PERMISSION_REPLY_RE.exec(msg.content)
+  const permMatch = cleared(msg.author.id, 'narrator.permissions') ? PERMISSION_REPLY_RE.exec(msg.content) : null
   if (permMatch) {
     void emit({
       method: 'notifications/claude/channel/permission',
@@ -1539,7 +1564,7 @@ async function handleInbound(msg: Message): Promise<void> {
     const last = offlineNoticeAt.get(chat_id) ?? 0
     if (Date.now() - last > 10 * 60_000) {
       offlineNoticeAt.set(chat_id, Date.now())
-      await msg.reply({ content: OFFLINE_TEXT, allowedMentions: { repliedUser: false } }).catch(() => {})
+      await msg.reply({ content: offlineText(msg.author.id), allowedMentions: { repliedUser: false } }).catch(() => {})
     }
     return
   }
@@ -1618,10 +1643,27 @@ async function handleInbound(msg: Message): Promise<void> {
 // Every gateway login of this copy, for the login watch (resumes after a short drop are not logins).
 client.on('shardReady', () => guard?.countLogin())
 
+// The bot's owner is clearance 8: the application owner, or the owner of the team that owns it
+// (other team members get their level like anyone else).
+// Retried every 5 minutes until Discord answers.
+async function loadOwners(): Promise<void> {
+  try {
+    const app = await client.application!.fetch()
+    const o: any = app.owner
+    const ids: string[] = o && 'ownerId' in o ? [o.ownerId] : o?.id ? [o.id] : []
+    clearanceStore.setOwners(ids.filter(Boolean))
+    process.stderr.write(`prts bot: clearance: ${ids.length} owner(s) at level 9 (special permissions)\n`)
+  } catch (e) {
+    process.stderr.write(`prts bot: could not read the application owner (${e}); retrying in 5 minutes\n`)
+    setTimeout(() => void loadOwners(), 5 * 60_000).unref()
+  }
+}
+
 client.once('clientReady', c => {
   process.stderr.write(`prts bot: gateway connected as ${c.user.tag}\n`)
   guard?.start()
   void registerSlashCommands(c.application?.id ?? c.user.id)
+  void loadOwners()
   for (const m of MODULES) void Promise.resolve(m.init?.(client)).catch(e => process.stderr.write(`prts bot: module ${m.name} init failed: ${e}\n`))
   startReminders(client)
   startStoryRefresh(client)

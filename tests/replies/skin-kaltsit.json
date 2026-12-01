@@ -1,0 +1,26 @@
+{
+  "replies": [
+    {
+      "embeds": [
+        {
+          "author": "PRTS · Outfit Archives",
+          "title": "Kal'tsit · Outfits (4)",
+          "url": "https://myrtle.moe/operators/char_003_kalts",
+          "description": "**Default outfit (Elite 0)** · *chibi*\nRecruited\n**Default outfit (Elite 2)** · *chibi*\nPromote to Elite 2\n**Remnant** · *animated art, chibi*\nBloodline of Combat/VI · Store · art by 红色彗星\n**The Remains of Time** · *animated art, chibi*\nTest Collection/XVI · Obtain from Special Pack · art by 伍秋秋秋秋\n\nPick an outfit from the menu below to see its art. **Chibi player** opens Myrtle, which plays chibis and animated art live and can save them as GIF or WebM.",
+          "image": "image",
+          "footer": "Primitive Rhodes Island Terminal Service · Picture: The Remains of Time · Art © Hypergryph/Yostar, hosted by myrtle.moe"
+        }
+      ],
+      "components": [
+        [
+          "View an outfit…"
+        ],
+        [
+          "Chibi player",
+          "Animated art",
+          "Wiki"
+        ]
+      ]
+    }
+  ]
+}

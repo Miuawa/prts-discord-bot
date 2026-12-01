@@ -11,7 +11,7 @@ bridge.key
 *.key
 
 # Dependencies and generated files
-node_modules/
+node_modules
 __pycache__/
 *.pyc
 *.log
@@ -39,3 +39,6 @@ modules/control/linux/prts-logo.png
 
 # Docker: local compose changes (paths, roleplay kit)
 compose.override.yaml
+
+# bun run replies: throwaway stores
+tests/replies/.*.json

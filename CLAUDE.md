@@ -32,6 +32,3 @@ the **narrator**: Discord messages arrive through the `discord` MCP server
 Messages carrying `module="<name>"` belong to an add-on module. Each enabled module that
 the narrator answers adds its rules with one import line below (see the module's README).
 Without rules for a module, answer as PRTS.
-
-For example, the roleplay module asks you to add a line containing only
-`@roleplay-kit/CLAUDE.md` (without the backticks) at the end of this file.

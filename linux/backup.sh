@@ -15,7 +15,7 @@
 #   ~/.config/prts-control/        PRTS Control's service list
 #   PRTS_BACKUP_EXTRA              more files or folders, space-separated
 # Not included: the code (it is in git), node_modules, logs, pulled data
-# (data/, story cache) and the roleplay kit (modules/roleplay has its own backup).
+# (data/, story cache) and the roleplay kit.
 #
 # The archives hold your bot token and keys, so they are private: the folder is
 # mode 700 and each file 600, they stay on this computer and are never in git.

@@ -1,0 +1,35 @@
+{
+  "replies": [
+    {
+      "embeds": [
+        {
+          "author": "PRTS · Operator Archives",
+          "title": "Kal'tsit",
+          "url": "https://arknights.wiki.gg/wiki/Kal'tsit",
+          "description": "★★★★★★\n*Rhodes Island Medical Department Officer-in-Charge, Kal'tsit.*\n> She comes from the past. She belongs to the present.",
+          "fields": [
+            "Profile: **Class:** Medic · **Branch:** Medic · **Position:** Ranged\n**Faction:** Rhodes Island\n**Trait:** Restores the HP of allies\n**Summon:** Mon3tr\n**Tags:** Summon, Healing\n**How to get:** Recruitment & Headhunting (in the recruitment pool)\n**Tier:** not listed *(AK Tier List)*\n**Alternate:** Kal'tsit Esperanta",
+            "Modules: **PHY-X** Mon2tr\n**PHY-Y** Panacea\n**ISW-A** Kal'tsit's Specialized Badge"
+          ],
+          "image": "image",
+          "thumbnail": "thumbnail",
+          "footer": "Primitive Rhodes Island Terminal Service · Press a button below for details · Tier and module ratings are fan-made"
+        }
+      ],
+      "components": [
+        [
+          "Modules",
+          "Outfits",
+          "Base skills",
+          "Materials"
+        ],
+        [
+          "Wiki",
+          "Myrtle",
+          "Story records",
+          "Voice lines"
+        ]
+      ]
+    }
+  ]
+}

@@ -86,6 +86,56 @@ describe('openai-compatible backend', () => {
   })
 })
 
+test('web search: a router call picks the query, the bot searches, the answer gets the results', async () => {
+  const calls: { url: string; body: any }[] = []
+  globalThis.fetch = (async (input: any, init?: any) => {
+    const req = input instanceof Request ? input : new Request(input, init)
+    const body = JSON.parse(await req.text())
+    calls.push({ url: req.url, body })
+    if (req.url.startsWith('http://search.test'))
+      return new Response(`event: message\ndata: ${JSON.stringify({ result: { content: [{ type: 'text', text: 'Title: X\nURL: https://news.test/x\nEvent X runs until Dec 14.' }] } })}\n`)
+    const router = !!body.tools
+    const message = router
+      ? { content: '', tool_calls: [{ id: 'c1', type: 'function', function: { name: 'web_search', arguments: '{"query":"current event"}' } }] }
+      : { content: 'Event X, until Dec 14.' }
+    return new Response(JSON.stringify({ choices: [{ message, finish_reason: router ? 'tool_calls' : 'stop' }] }))
+  }) as typeof fetch
+  const c = withEnv({ W_BASE_URL: 'http://llm.test/v1', W_WEB_SEARCH: 'on', W_WEB_SEARCH_URL: 'http://search.test/mcp' }, () => readAiConfig('W'))
+  const r = await complete('openai-compatible', c, 'PERSONA', [{ role: 'user', content: 'what event is on?' }])
+  expect(r.text).toBe('Event X, until Dec 14.')
+  expect(r.info).toContain('searched: "current event"')
+  expect(r.sources).toEqual(['https://news.test/x'])
+  expect(calls[0].body.tools[0].function.name).toBe('web_search')
+  expect(calls[0].body.messages[0].content).not.toContain('PERSONA')
+  expect(calls[1].body.params.arguments.query).toBe('current event')
+  expect(calls[2].body.tools).toBeUndefined()
+  expect(calls[2].body.messages[0].content).toStartWith('PERSONA')
+  expect(calls[2].body.messages[0].content).toContain('Event X runs until Dec 14.')
+})
+
+test('web search: when the router says NONE, the answer runs without results', async () => {
+  const calls: any[] = []
+  globalThis.fetch = (async (input: any, init?: any) => {
+    const req = input instanceof Request ? input : new Request(input, init)
+    const body = JSON.parse(await req.text())
+    calls.push(body)
+    return new Response(JSON.stringify({ choices: [{ message: { content: body.tools ? 'NONE' : 'Good morning.' }, finish_reason: 'stop' }] }))
+  }) as typeof fetch
+  const c = withEnv({ V_BASE_URL: 'http://llm.test/v1', V_WEB_SEARCH: 'on' }, () => readAiConfig('V'))
+  const r = await complete('openai-compatible', c, 'PERSONA', [{ role: 'user', content: 'good morning' }])
+  expect(r.text).toBe('Good morning.')
+  expect(calls).toHaveLength(2)
+  expect(calls[1].messages[0].content).toBe('PERSONA')
+  expect(r.sources).toBeUndefined()
+})
+
+test('web search is off by default: no tools are sent', async () => {
+  const calls = mockFetch({ choices: [{ message: { content: 'x' }, finish_reason: 'stop' }] })
+  const c = withEnv({ N_WEB_SEARCH: undefined }, () => readAiConfig('N'))
+  await complete('openai-compatible', c, 's', [{ role: 'user', content: 'hi' }])
+  expect(calls[0].body.tools).toBeUndefined()
+})
+
 test('length field and temperature can be changed for OpenAI models', async () => {
   const calls = mockFetch({ choices: [{ message: { content: 'x' }, finish_reason: 'stop' }] })
   const c = withEnv({ O_MAX_TOKENS_FIELD: 'max_completion_tokens', O_TEMPERATURE: 'none' }, () => readAiConfig('O'))
@@ -151,12 +201,8 @@ describe('modules', () => {
   test('nothing is loaded when PRTS_MODULES is empty', async () => {
     expect(await loadModules('')).toEqual([])
   })
-  test('the roleplay module registers /rp and its help', async () => {
-    const [rp] = await loadModules('roleplay')
-    expect(rp.name).toBe('roleplay')
-    expect((rp.commands as any[]).map(c => c.name)).toEqual(['rp'])
-    expect(rp.help?.[0].cmd).toBe('rp')
-    expect(rp.turns?.prompt({ content: 'I wave.', meta: { rp: 'true', user: 'someone' } }, '').system).toContain('belong to their players')
+  test('the removed roleplay module is skipped, not an error', async () => {
+    expect(await loadModules('roleplay')).toEqual([])
   })
   test('unknown and invalid module names are skipped', async () => {
     expect(await loadModules('does-not-exist,../evil')).toEqual([])
@@ -168,9 +214,8 @@ describe('modules', () => {
 
 describe('core without modules', () => {
   test('/help lists no /rp', async () => {
-    const { ARK_COMMANDS } = await import('../src/ark.ts')
-    const help = (ARK_COMMANDS as any[]).find(c => c.name === 'help')
-    expect(help.options[0].choices.some((c: any) => c.value === 'rp')).toBe(false)
+    const { helpEntries } = await import('../src/ark.ts')
+    expect(helpEntries().some(h => h.cmd === 'rp')).toBe(false)
   })
 })
 
@@ -245,4 +290,10 @@ describe('/prts on an API model', () => {
     expect(sys('player_one', { style: 'normal' })).not.toContain('Amiya')
     setCharacterLookup(() => undefined)
   })
+})
+
+test('links in a message are read; Discord media, GIFs and images are skipped', async () => {
+  const { linksIn } = await import('../src/ai/websearch.ts')
+  expect(linksIn('look https://www.arknights.global/news/5229, and https://tenor.com/x and https://cdn.discordapp.com/a.png')).toEqual(['https://www.arknights.global/news/5229'])
+  expect(linksIn('a https://a.test/1 b https://b.test/2 c https://c.test/3')).toEqual(['https://a.test/1', 'https://b.test/2'])
 })

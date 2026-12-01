@@ -1,0 +1,19 @@
+{
+  "replies": [
+    {
+      "embeds": [
+        {
+          "description": "```\n> /operator name: Kal'tsit\n> accessing operator archives...\n\n> Kal'tsit\n\n★★★★★★\nRhodes Island Medical Department Officer-in-Charge, Kal'tsit.\n│ She comes from the past. She belongs to the present.\n\n-- profile --\nClass: Medic · Branch: Medic · Position: Ranged\nFaction: Rhodes Island\nTrait: Restores the HP of allies\nSummon: Mon3tr\nTags: Summon, Healing\nHow to get: Recruitment & Headhunting (in the recruitment pool)\nTier: not listed (AK Tier List)\nAlternate: Kal'tsit Esperanta\n\n-- modules --\nPHY-X Mon2tr\nPHY-Y Panacea\nISW-A Kal'tsit's Specialized Badge\n\n// primitive rhodes island terminal service · press a button below for details · tier and module ratings are fan-made\n```\n[Kal'tsit](https://arknights.wiki.gg/wiki/Kal'tsit) · [Myrtle](https://myrtle.moe/operators/char_003_kalts) · [Story records](https://arknights.timo.beer/operators/kaltsit) · [Voice lines](https://arknights.timo.beer/voices/kaltsit)"
+        }
+      ],
+      "components": [
+        [
+          "Modules",
+          "Outfits",
+          "Base skills",
+          "Materials"
+        ]
+      ]
+    }
+  ]
+}

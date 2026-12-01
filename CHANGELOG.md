@@ -1,8 +1,94 @@
 # Changelog
 
-## 0.2.4 (unreleased)
+## 0.3.0 (2026-12-01)
+
+### Work in progress (not fully tested yet)
+These are in the release and work in our own tests, but have not been tried out everywhere yet,
+so details may still change:
+- The terminal look (`/preferences terminal on: true`), marked "(WIP)" in Discord.
+- Narrator failover (`PRTS_BACKEND=auto`): the automatic switch to the local model.
+- `/clearance revoke`, `block`, `unblock` and `require`, and the cooldowns below level 4.
+- The newest log features: `/log` recording commands and edits, sealed records and `/archive redact`.
+
+### Removed
+- `/clearance paired` (Hierda: not needed; pairing syncs by itself). A paired level already set
+  stays in `access.json` (`clearance.pairedLevel`).
+- The roleplay module (`/rp`, roleplay channels) is removed for a rework as a separate add-on;
+  its last version is the git tag `roleplay-module-v1`. `/prts` still calls the bot owner Hierda.
+  The roleplay kit backup stays: `linux/roleplay-kit-backup.sh` (and the `prts-rp-backup` timer),
+  `windows/roleplay-kit-backup.ps1`.
 
 ### New
+- `/help` in pages: an overview, then one page per group (Conversation, Utilities, Arknights
+  records, Myrtle, Audio, Security clearance) with ◀ ▶ buttons, each with its own details menu;
+  `command:` now suggests as you type, so /help is no longer limited to 25 commands.
+- `/preferences terminal on: true|false` (work in progress): the terminal look is a personal choice, off by default
+  (`PRTS_TERMINAL_STYLE=on` makes it the default). With it on, every command answers that person
+  entirely as terminal text, like the PRTS terminal: each card becomes one monospace block (the
+  command typed back, `> accessing <section>...`, title, text, `-- field --` sections), no pictures,
+  and its links are listed under the block; `/music` and `/events announce` stay classic (they are
+  shared in the channel, not terminal output); system lines are `> …` /
+  `error: …`; plus the terminal touches (logs, archive, /status…).
+- Terminal touches where a terminal makes sense (after the canon ama-10 terminal): `/status` as a
+  system readout, `/roll dice` working as a log, `/recruit` tag scan, `/remind list` as a task queue,
+  `/music history` as a numbered playback log, the narrator's permission prompt as an authorization
+  request, and crash/timeout notices as `error:` lines. Logs: typed-out `/log start|end`, a live
+  `> recording` line, sealed records (`> log found: ???`), redaction (`█████`), and an open-from-list
+  menu in `/archive list`.
+- The archive and `/log` use the terminal's wording (`> accessing prts archive...`,
+  `> log found: 0003`, `> record 0003 // committed.`).
+- `bun run replies`: a permanent before/after check of what ~20 commands answer (saved in
+  `tests/replies/`, times normalised), so any change to a reply shows up as a diff.
+- Code layout: `arkplus.ts`, `music.ts` and parts of `bot.ts` are split into smaller files
+  (`src/plus/`, `src/music/`, `access.ts`, `media.ts`, `narrator-process.ts`). No behaviour change.
+- `/events announce` bulletins read like the game's notices: "PRTS · Operation Notice" /
+  "Recruitment Notice" with a `▌NOTICE │ OPERATION DEPLOYED` status line, and "PRTS · RIIC Alert"
+  with `▌ALERT │ … CLOSING` for the final call.
+- Real-time logging: "Log to PRTS" (right-click a message › Apps) commits the message to
+  PRTS's archive ("Real-time logging activated. The previous statement has been committed to the
+  database."); `/log start [name] | end | status` records a channel's conversation as one record
+  (staff, announced in the channel; ends by itself after 2000 messages or 6 hours);
+  `/archive list|view|rename|delete` browses them in pages, and records can be named. Logs look
+  like the ama-10 terminal (monospace terminal lines).
+- `/preferences codename set|clear|list` (was `/codename`): what PRTS calls someone in its answers ("Welcome home, Texas.").
+  Names set here win; otherwise PRTS uses the roleplay kit's player table (RP_KIT_DIR) as before,
+  and the bot owner is Hierda. Changing someone else's needs clearance 5.
+- `/prts` and Ask PRTS replies lose the "PRTS · Terminal Interface" header (the footer already
+  names PRTS); one the model writes itself is removed too.
+- `/myrtle plans`: each planned operator shows its goal (promotion, level, skill level,
+  masteries, modules) next to its current build, with reached goals ticked, in pages.
+- `/myrtle pulls`: collaboration banners get their own group (and pity that resets each
+  banner) instead of being counted as Standard; every kernel pool counts as Kernel.
+- `/events announce`: headhunting cards show the banner art. A limited or collaboration banner
+  with a single new 6★ also shows that operator in the corner, like event cards; standard and
+  kernel banners show the art only.
+- Local models can search the web (`PRTS_WEB_SEARCH=on`, `RP_WEB_SEARCH=on`): the
+  OpenAI-compatible backend gives the model a `web_search` tool and runs the searches through
+  Exa's free hosted search (no key, only the query is sent). A short neutral "router" call
+  decides first whether a message needs the web (persona prompts kept small models from
+  ever calling the tool), and the results go into the answer's prompt. Questions about events
+  and banners also get the running and upcoming schedule from the EN game data. Links in the
+  message (for example Ask PRTS on a message with a link) are opened and read.
+  `/status` shows it; the log lists the queries. `/prts` answers that used it end with a small
+  "Sources" line (up to three links; roleplay replies do not get one).
+- Narrator failover (`PRTS_BACKEND=auto`): when the narrator stays connected but answers nothing
+  for `PRTS_NARRATOR_WAIT` seconds (default 90, for example at its usage limit), the fallback
+  model answers, and keeps answering for `PRTS_NARRATOR_RETRY` minutes (default 15). Any
+  narrator reply ends it. `/status` shows when it is active.
+- Security clearance (`src/clearance.ts`, `/clearance`): PRTS is open to everyone for the instant
+  commands. Each function needs a clearance level from 0 to 9: music playback 2, the AI and
+  roleplay 3, music stop/clear and the update channel 4 (or Manage Server in that server),
+  roleplay settings 5, everything but the special permissions 8 (the Doctor's clearance in the
+  game), the bot owner 9 (Hierda, PRTS's "special permissions level"; 10 Priestess, PRTS's creator, is shown with its
+  own functions but held by nobody; the narrator's permission prompts and `/clearance require` always stay at 9). Users in
+  `access.json` start at 3, `RP_OWNER_IDS` at 5, `PRTS_OWNER_ID` at 8, so nobody loses access.
+  `/clearance view|levels|grant|revoke|block|unblock|list|require`; records in `access.json` under
+  its `clearance` key (an old `clearance.json` is merged in once, with backups), every change logged in `logs/clearance.log`. Cooldowns below level 4.
+  Refusals in PRTS's voice ("Insufficient permissions.", "Request limit reached.").
+- `/events announce`: bulletins are now one card per event or banner, with the type, dates, free
+  and featured operators or the 6★ and 5★ rate-ups, the official intro, the banner art and a wiki
+  link, plus a final notice a day before the end. `preview:True` shows one; the setting card lists
+  what gets posted.
 - One copy at a time, across devices (`src/instance.ts`). A pinned Terminal Registry message in
   the owner's DMs says "PRTS is running on *device*". A copy started on another device asks
   there (Run on B / Keep on A, owner only) instead of answering every command twice;
@@ -39,6 +125,9 @@
 - The bridge refuses browser requests (`Origin` header) and logs refused connections.
 - `windows\stop-bot.bat` stops the bot cleanly through the bridge (`POST /shutdown` with the key)
   before force-stopping it.
+- The narrator's permission prompts (Allow / Deny, and "yes <code>" replies) only go to and work
+  for the bot owner (clearance 9), no longer everyone in `access.json`.
+- `/status` shows the device name only from clearance 3.
 
 ## 0.2.3 (2026-11-28)
 

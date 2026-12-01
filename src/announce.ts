@@ -37,12 +37,14 @@ export function announceChannels(): string[] {
   return [...new Set([...Object.values(load()), ...(ENV_CHANNEL ? [ENV_CHANNEL] : [])])]
 }
 
-/** Sends one embed to every configured channel. A channel the bot can no longer reach is skipped. */
-export async function announce(client: Client, embed: EmbedBuilder): Promise<void> {
+/** Sends embeds to every configured channel (10 per message, Discord's limit). A channel the bot can no longer reach is skipped. */
+export async function announce(client: Client, embeds: EmbedBuilder | EmbedBuilder[]): Promise<void> {
+  const list = Array.isArray(embeds) ? embeds : [embeds]
   for (const id of announceChannels()) {
     try {
       const ch = await client.channels.fetch(id)
-      if (ch && 'send' in ch) await ch.send({ embeds: [embed] })
+      if (!ch || !('send' in ch)) continue
+      for (let k = 0; k < list.length; k += 10) await ch.send({ embeds: list.slice(k, k + 10) })
     } catch (err) {
       log(`channel ${id}: ${err}`)
     }

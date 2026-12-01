@@ -1,0 +1,35 @@
+{
+  "replies": [
+    {
+      "embeds": [
+        {
+          "author": "PRTS · Operator Archives",
+          "title": "Texas",
+          "url": "https://arknights.wiki.gg/wiki/Texas",
+          "description": "★★★★★\n*Texas, employee of Penguin Logistics, will give the squad a tactical advantage with her Originium Arts at the start of every battle.*\n> You can trust her with your cargo.",
+          "fields": [
+            "Profile: **Class:** Vanguard · **Branch:** Pioneer · **Position:** Melee\n**Faction:** Penguin Logistics\n**Trait:** Blocks 2 enemies\n**Tags:** DP-Recovery, Crowd-Control\n**How to get:** Recruitment & Headhunting, Pinboard Missions (in the recruitment pool)\n**Tier:** not listed *(AK Tier List)*\n**Alternate:** Texas the Omertosa",
+            "Modules: **SOL-Y** Private Field Supply Package"
+          ],
+          "image": "image",
+          "thumbnail": "thumbnail",
+          "footer": "Primitive Rhodes Island Terminal Service · Press a button below for details · Tier and module ratings are fan-made"
+        }
+      ],
+      "components": [
+        [
+          "Modules",
+          "Outfits",
+          "Base skills",
+          "Materials"
+        ],
+        [
+          "Wiki",
+          "Myrtle",
+          "Story records",
+          "Voice lines"
+        ]
+      ]
+    }
+  ]
+}

@@ -21,6 +21,16 @@ export { readAiConfig } from './ai/config.ts'
 /** What a module command hands to the AI: the text it sees, plus extra attributes. */
 export type AiRequest = { text: string; meta?: Record<string, string> }
 
+// Who counts as a module admin ('admin' subcommands). The bot sets it to the clearance check;
+// a module falls back to its own owner list when it is unset (tests, older setups).
+let adminCheck: ((userId: string) => boolean) | null = null
+export function setModuleAdminCheck(fn: (userId: string) => boolean): void {
+  adminCheck = fn
+}
+export function isModuleAdmin(userId: string, fallback: string[] = []): boolean {
+  return adminCheck ? adminCheck(userId) : fallback.includes(userId)
+}
+
 export interface PrtsModule {
   /** Short id, the same as the folder name. Added to every AI event as meta.module. */
   name: string
@@ -52,6 +62,11 @@ export interface PrtsModule {
    * return nothing, or return an AiRequest to pass it to the AI (the bot shows "thinking...").
    */
   onCommand?(i: ChatInputCommandInteraction, client: Client): Promise<AiRequest | void>
+  /**
+   * Clearance per subcommand of this module's commands (see src/clearance.ts): 'reference' (level 1 by
+   * default), 'play' (3, also for this module's channels) or 'admin' (5). Subcommands not listed are 'play'.
+   */
+  clearance?: Record<string, 'reference' | 'play' | 'admin'>
   /** The character a Discord username plays (for example from a roleplay roster), so PRTS can address them by it. */
   characterOf?(username: string): string | undefined
   /** Every reply the bot posts for the AI (any backend), with its channel id. */
@@ -82,9 +97,11 @@ export async function loadModules(list = process.env.PRTS_MODULES ?? ''): Promis
     const file = join(MODULES_DIR, name, 'index.ts')
     if (!existsSync(file)) {
       log(
-        existsSync(join(MODULES_DIR, name))
-          ? `module "${name}" has no bot part (no index.ts; it may be a desktop tool), so there is nothing to load`
-          : `module "${name}" is enabled but ${file} does not exist; skipping it`,
+        name === 'roleplay'
+          ? 'the roleplay module was removed in 0.3.0 (tag roleplay-module-v1 has the last version); remove "roleplay" from PRTS_MODULES'
+          : existsSync(join(MODULES_DIR, name))
+            ? `module "${name}" has no bot part (no index.ts; it may be a desktop tool), so there is nothing to load`
+            : `module "${name}" is enabled but ${file} does not exist; skipping it`,
       )
       continue
     }

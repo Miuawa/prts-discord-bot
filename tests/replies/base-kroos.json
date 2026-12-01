@@ -1,0 +1,20 @@
+{
+  "replies": [
+    {
+      "embeds": [
+        {
+          "author": "PRTS · RIIC Base Records",
+          "title": "Base skills: Kroos",
+          "url": "https://docs.google.com/spreadsheets/d/1zYc2JU46X0XWmV7s1503bN4feRdOMa1eehrTQ2jGaiE/edit",
+          "description": "★★★ · Sniper\nWorks best in: **Factory, Dormitory**",
+          "fields": [
+            "Slowcoach · Factory · unlocks at Elite 0: When this Operator is assigned to a Factory, productivity +15% in the first hour and thereafter +2% per hour, up to +25%",
+            "Solitude · Dormitory · unlocks at Elite 1: When this Operator is assigned to a Dormitory, self Morale recovered +0.7 per hour"
+          ],
+          "thumbnail": "thumbnail",
+          "footer": "Primitive Rhodes Island Terminal Service · RIIC base skill guide (fan-made, live from Google Sheets) · checked unknown"
+        }
+      ]
+    }
+  ]
+}

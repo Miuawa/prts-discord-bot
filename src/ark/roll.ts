@@ -1,4 +1,5 @@
 import { clip, ephFlag } from '../common.ts'
+import { terminalFor } from '../style.ts'
 import { MessageFlags, type ChatInputCommandInteraction } from 'discord.js'
 import { embed, randInt } from './helpers.ts'
 
@@ -52,7 +53,12 @@ export async function cmdRoll(i: ChatInputCommandInteraction, eph: boolean) {
   const r = rollDice(expr)
   if (typeof r === 'string') return i.reply({ content: `[PRTS] ${r}`, flags: MessageFlags.Ephemeral })
   const e = embed(reason ? clip(reason, 200) : 'Dice roll')
-    .setDescription(`Result: **${r.total}**\n\n\`${expr}\` · ${clip(r.text, 3400)}`)
+    // The working as a terminal log (dropped dice in brackets), or the classic line (/preferences).
+    .setDescription(
+      terminalFor(i.user.id)
+        ? `Result: **${r.total}**\n\`\`\`\n> roll ${expr.replace(/`/g, '')}\n> ${clip(r.text.replace(/~~(\d+)~~/g, '($1)').replace(/[*_`]/g, ''), 3000)}\n> total ${r.total}\n\`\`\``
+        : `Result: **${r.total}**\n\n\`${expr}\` · ${clip(r.text, 3400)}`,
+    )
     .addFields({ name: 'What this roll means', value: clip(diceExplain(expr), 1024) })
   return i.reply({ embeds: [e], flags: ephFlag(eph) })
 }

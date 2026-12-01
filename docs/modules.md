@@ -2,8 +2,8 @@
 
 A module adds features to the PRTS bot without touching the core. It is a folder
 `modules/<name>/` with an `index.ts`, enabled with `PRTS_MODULES=<name>` in `.env`.
-A module that is not listed is never imported. [`modules/roleplay/`](../modules/roleplay/)
-is a complete example.
+A module that is not listed is never imported. The old roleplay module (git tag
+`roleplay-module-v1`, `modules/roleplay/`) is a complete example.
 
 ## The interface
 

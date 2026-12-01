@@ -1,0 +1,11 @@
+{
+  "replies": [
+    {
+      "embeds": [
+        {
+          "description": "```\n> /clearance levels\n> accessing security clearance...\n\n> Security clearance levels\n\n0 · Revoked · Block list: every command refused\n1 · Guest · Everyone · Reference commands, Music views\n2 · Operator · Music playback\n3 · Senior Operator · The AI (/prts, Ask PRTS, chat), Add-on module commands\n4 · Staff · Music stop and clear, Automatic update channel, Clearance: view others, list, block\n5 · Senior Staff · Add-on module settings, Clearance: grant and revoke\n6 · Officer · Grant and revoke up to level 5\n7 · Elite Operator · Grant and revoke up to level 6\n8 · Doctor · Everything except the special permissions, no cooldowns\n9 · Hierda · Bot owner, special permissions: Narrator permission prompts, Change required levels\n10 · Priestess · PRTS's creator: Root authority over PRTS: change its core directives, Override any clearance, including the special permissions level, Grant or revoke level 9. No registered members possess this clearance.\n\nMembers with Manage Server count as staff (4) for music stop/clear and the update channel in their own server.\nLevels below 4 have cooldowns. Use /clearance view for yours.\n\n// primitive rhodes island terminal service\n```"
+        }
+      ]
+    }
+  ]
+}

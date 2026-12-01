@@ -1,0 +1,18 @@
+{
+  "replies": [
+    {
+      "embeds": [
+        {
+          "description": "```\n> /help\n> accessing function list...\n\n> Function list\n\nAll systems operational. Welcome home.\nUse ▶ for one page per group of commands, or pick a command from the menu for its options and examples. Every command also has private:, so that only you see the reply.\n\n-- conversation (ai) --\n/prts\n\n-- utilities --\n/roll · /remind · /preferences · /archive · /status · /help\n\n-- arknights records --\n/operator · /tier · /farm · /recruit · /base · /wiki · /story · /skin · /events · /stage · /enemy · /compare · /materials · Useful sites\n\n-- myrtle --\n/myrtle\n\n-- audio --\n/music · /music voice\n\n-- security clearance --\n/clearance\n\n// primitive rhodes island terminal service · commands marked (ai) use the ai; everything else is answered instantly by the bot\n```"
+        }
+      ],
+      "components": [
+        [
+          "◀",
+          "Overview · 1/7",
+          "▶"
+        ]
+      ]
+    }
+  ]
+}

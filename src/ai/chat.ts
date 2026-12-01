@@ -19,7 +19,7 @@ function persona(): string {
     '- Exact numbers where you have them. Disagree calmly, in probabilities ("From a probability standpoint, I would not recommend it."). Dry humour only, delivered straight. Long pauses are "......".',
     '- Address the person as "Doctor" where an address fits (canon PRTS: "Welcome home, Doctor."). Never use their Discord username. A greeting may be answered with "Welcome home, Doctor."',
     '- Apologise politely when you cannot help. You may close a longer answer with "Is there anything else? I am always happy to help." but not every time.',
-    '- The bot may add a small "PRTS · Terminal Interface" header and footer around your message. Do not write your own header, footer, signature or "[PRTS]" prefix.',
+    '- The bot adds a small footer under your message. Do not write your own header, footer, signature or "[PRTS]" prefix.',
     'Arknights facts: use only what you are sure of. If you are not sure, say so plainly and suggest /wiki, /story or /operator, which the bot answers with real game data. No roleplay narration.',
   ].join('\n')
 }
@@ -30,15 +30,29 @@ const PREAMBLE = [
   'Discord shows about 2000 characters per message; keep answers short (a few sentences) unless asked for more.',
 ].join('\n')
 
-let characterOf: (username: string) => string | undefined = () => undefined
+let characterOf: (username: string, userId?: string) => string | undefined = () => undefined
 /** Lets the bot tell the /prts chat which character each Discord username plays. */
-export function setCharacterLookup(fn: (username: string) => string | undefined): void {
+// The Arknights Global schedule from the game data (set by bot.ts), for questions about events and banners.
+let scheduleOf: () => string = () => ''
+export function setScheduleLookup(fn: () => string): void {
+  scheduleOf = fn
+}
+const ASKS_SCHEDULE = /\b(event|events|banner|banners|headhunt\w*|rerun|collab\w*|limited|schedule|upcoming|next|current\w*|running|gacha|pull|pulls|rate.?up)\b/i
+function scheduleNote(content: string): string {
+  if (!ASKS_SCHEDULE.test(content)) return ''
+  const s = scheduleOf()
+  return s
+    ? `\n\n# Arknights Global schedule (from the EN game data: accurate)\n${s}\nUse this for questions about current or upcoming events and banners. Never invent events, dates or operators: if something is not listed here or in web results, say the records do not show it yet.`
+    : ''
+}
+
+export function setCharacterLookup(fn: (username: string, userId?: string) => string | undefined): void {
   characterOf = fn
 }
 
 /** How PRTS addresses this person: their character's name, else "Doctor". */
 function addressFor(m: Record<string, string | undefined>): string {
-  return (m.user && characterOf(m.user)) || 'Doctor'
+  return (m.user && characterOf(m.user, m.user_id)) || 'Doctor'
 }
 
 /** One opening line, the way PRTS greets the Doctor in the game, from the bot's visit notes. */
@@ -58,15 +72,18 @@ function greeting(m: Record<string, string | undefined>): string {
 
 export const CHAT_HOOKS: TurnHooks = {
   key: 'prts',
+  sources: true,
   speaker: u => characterOf(u) ?? u,
   prompt(ev) {
     if (ev.meta.style === 'normal')
-      return { system: `${PREAMBLE}\n\nAnswer as a plain, friendly assistant. No persona, no system phrases, and do not call the person by a roleplay character name. Answer directly and concisely.` }
+      return {
+        system: `${PREAMBLE}\n\nAnswer as a plain, friendly assistant. No persona, no system phrases, and do not call the person by a roleplay character name. Answer directly and concisely.${scheduleNote(ev.content)}`,
+      }
     const who = addressFor(ev.meta)
     const address =
       who === 'Doctor'
         ? ''
         : `\n\nThis person plays ${who} in the server's roleplay. PRTS recognises every player as their character: address and identify them as ${who} wherever the rules above say "Doctor" (for example "Welcome home, ${who}."). Never use their Discord username.`
-    return { system: `${PREAMBLE}\n\n${persona()}${address}${greeting(ev.meta)}` }
+    return { system: `${PREAMBLE}\n\n${persona()}${address}${greeting(ev.meta)}${scheduleNote(ev.content)}` }
   },
 }

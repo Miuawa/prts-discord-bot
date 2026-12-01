@@ -9,6 +9,7 @@ import { join, dirname } from 'path'
 import { CACHE_DIR } from '../paths.ts'
 import type { AiConfig, ApiBackend } from './config.ts'
 import { complete, type Msg } from './providers.ts'
+import { errorText } from '../style.ts'
 import { loadImages, type ImageRef, type LoadedImage } from './images.ts'
 
 /** An AI event. `images` (bot-internal, never sent to Claude Code) are the message's image attachments. */
@@ -24,6 +25,8 @@ export type TurnHooks = {
   speaker?(username: string): string
   /** Tidies the model's text before it is posted and stored (e.g. strips lines it should not write). */
   clean?(ev: ChannelEvent, text: string): string
+  /** Add a small "Sources" line with the pages a web search used (not for roleplay). */
+  sources?: boolean
   /** Runs after the reply was posted. */
   after?(ev: ChannelEvent, userLine: string, reply: string, label: string): void
 }
@@ -128,25 +131,27 @@ export function splitForDiscord(text: string, limit = 1900): string[] {
 const lanes = new Map<string, Promise<unknown>>()
 const queues = new Map<string, Promise<unknown>>()
 
-export function handleApiTurn(ev: ChannelEvent, backend: ApiBackend, cfg: AiConfig, hooks: TurnHooks, send: Send, typing?: () => void): Promise<void> {
+/** `recorded`: the user line is already in the history (it went to the narrator first, see recordUser). */
+export function handleApiTurn(ev: ChannelEvent, backend: ApiBackend, cfg: AiConfig, hooks: TurnHooks, send: Send, typing?: () => void, recorded = false): Promise<void> {
   const key = keyOf(hooks, ev.meta)
   const prev = queues.get(key) ?? Promise.resolve()
-  const job = prev.then(() => runTurn(ev, backend, cfg, hooks, send, typing)).catch(e => log(`turn failed: ${e}`))
+  const job = prev.then(() => runTurn(ev, backend, cfg, hooks, send, typing, recorded)).catch(e => log(`turn failed: ${e}`))
   queues.set(key, job)
   return job
 }
 
-async function runTurn(ev: ChannelEvent, backend: ApiBackend, cfg: AiConfig, hooks: TurnHooks, send: Send, typing?: () => void): Promise<void> {
+async function runTurn(ev: ChannelEvent, backend: ApiBackend, cfg: AiConfig, hooks: TurnHooks, send: Send, typing: (() => void) | undefined, recorded: boolean): Promise<void> {
   const chat_id = ev.meta.chat_id!
   const key = keyOf(hooks, ev.meta)
   const line = userLine(ev, hooks)
-  push(key, { role: 'user', content: line })
+  if (!recorded) push(key, { role: 'user', content: line })
   const msgs = [...(history[key] ?? [])]
   const { system, maxTokens } = hooks.prompt(ev, msgs.map(x => x.content).join('\n'))
   typing?.()
   const tick = typing ? setInterval(typing, 8000) : null
   const lane = backend === 'anthropic' ? 'anthropic' : cfg.baseUrl
   let text: string
+  let sources = ''
   try {
     // Images go with this message only. Say so in the text, so the model knows what it sees.
     const images: LoadedImage[] = cfg.vision === 'off' ? [] : await loadImages(ev.images)
@@ -177,11 +182,21 @@ async function runTurn(ev: ChannelEvent, backend: ApiBackend, cfg: AiConfig, hoo
     if (r.info) log(r.info)
     text = r.refused ? '[PRTS] I am unable to continue with that request.' : r.text
     if (r.truncated) text += '\n\n`[PRTS] Output truncated at the length limit.`'
+    if (hooks.sources && r.sources?.length && text)
+      sources = `\n-# Sources: ${r.sources
+        .slice(0, 3)
+        .map(u => `<${u}>`)
+        .join(' · ')}`
   } catch (e) {
     log(`model call failed: ${e}`)
     await send(
       chat_id,
-      '[PRTS] Narrative core unavailable. The connection to the language model has been interrupted. Instant functions remain operational: `/help` lists them. I apologize for the inconvenience.',
+      errorText(
+        ev.meta.user_id,
+        'narrative core unreachable. the connection to the language model was interrupted.',
+        'Narrative core unavailable. The connection to the language model has been interrupted.',
+        'Instant functions remain operational: `/help` lists them. I apologize for the inconvenience.',
+      ),
     )
     return
   } finally {
@@ -190,7 +205,7 @@ async function runTurn(ev: ChannelEvent, backend: ApiBackend, cfg: AiConfig, hoo
   if (text && hooks.clean) text = hooks.clean(ev, text)
   if (!text) text = '[PRTS] ...... No output was produced. Please try again.'
   push(key, { role: 'assistant', content: text })
-  for (const part of splitForDiscord(text)) {
+  for (const part of splitForDiscord(text + sources)) {
     const r = await send(chat_id, part)
     if (r.isError) {
       log(`send failed: ${r.content[0]?.text}`)

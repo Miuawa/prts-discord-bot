@@ -20,6 +20,9 @@
 //   <P>_LABEL          name for this model in logs and /status
 //   <P>_VISION         auto | on | off: send image attachments to the model (default auto:
 //                      send them, and answer without them if the model rejects images)
+//   <P>_WEB_SEARCH     openai-compatible: on | off (default off). Gives the model a web_search
+//                      tool; the bot runs the searches (Exa's free hosted search, no key)
+//   <P>_WEB_SEARCH_URL MCP server for those searches (default https://mcp.exa.ai/mcp)
 // The Anthropic key is ANTHROPIC_API_KEY (or <P>_ANTHROPIC_API_KEY).
 
 export type Backend = 'claude-code' | 'anthropic' | 'openai-compatible' | 'auto'
@@ -43,6 +46,8 @@ export type AiConfig = {
   vision: 'auto' | 'on' | 'off'
   timeout?: number
   refusalFallback: boolean
+  webSearch: boolean
+  webSearchUrl?: string
 }
 
 const BACKENDS: Backend[] = ['claude-code', 'anthropic', 'openai-compatible', 'auto']
@@ -89,6 +94,8 @@ export function readAiConfig(prefix: string, base?: AiConfig): AiConfig {
     label: env('LABEL') ?? base?.label,
     timeout: num('TIMEOUT') ?? base?.timeout,
     refusalFallback: env('REFUSAL_FALLBACK') !== undefined ? /^(on|1|true|yes)$/i.test(env('REFUSAL_FALLBACK')!) : (base?.refusalFallback ?? false),
+    webSearch: ((v): boolean => (v === 'on' || v === 'true' || v === '1' ? true : v === 'off' || v === 'false' || v === '0' ? false : (base?.webSearch ?? false)))(env('WEB_SEARCH')?.toLowerCase()),
+    webSearchUrl: env('WEB_SEARCH_URL') ?? base?.webSearchUrl,
     vision: ((v): AiConfig['vision'] => (v === 'on' || v === 'off' || v === 'auto' ? v : (base?.vision ?? 'auto')))(env('VISION')?.toLowerCase()),
   }
 }
@@ -105,7 +112,7 @@ export function apiBackendFor(c: AiConfig, claudeConnected: boolean): ApiBackend
 export const modelFor = (c: AiConfig, b: ApiBackend) => c.model ?? (b === 'anthropic' ? 'claude-sonnet-5-5' : 'local')
 /** Human-readable name of the backend, for /status. */
 export function describeBackend(c: AiConfig): string {
-  const api = (b: ApiBackend) => `${b === 'anthropic' ? 'Anthropic API' : 'OpenAI-compatible API'} (${c.label ?? modelFor(c, b)})`
+  const api = (b: ApiBackend) => `${b === 'anthropic' ? 'Anthropic API' : 'OpenAI-compatible API'} (${c.label ?? modelFor(c, b)}${b === 'openai-compatible' && c.webSearch ? ', web search on' : ''})`
   if (c.backend === 'claude-code') return 'Claude Code narrator'
   if (c.backend === 'auto') return `Claude Code narrator, else ${api(c.fallback)}`
   return api(c.backend)

@@ -1,0 +1,16 @@
+{
+  "replies": [
+    {
+      "embeds": [
+        {
+          "description": "```\n> /skin operator: Kal'tsit\n> accessing outfit archives...\n\n> Kal'tsit · Outfits (4)\n\nDefault outfit (Elite 0) · chibi\nRecruited\nDefault outfit (Elite 2) · chibi\nPromote to Elite 2\nRemnant · animated art, chibi\nBloodline of Combat/VI · Store · art by 红色彗星\nThe Remains of Time · animated art, chibi\nTest Collection/XVI · Obtain from Special Pack · art by 伍秋秋秋秋\n\nPick an outfit from the menu below to see its art. Chibi player opens Myrtle, which plays chibis and animated art live and can save them as GIF or WebM.\n\n// primitive rhodes island terminal service · picture: the remains of time · art © hypergryph/yostar, hosted by myrtle.moe\n```\n[Kal'tsit · Outfits (4)](https://myrtle.moe/operators/char_003_kalts) · [Wiki](https://arknights.wiki.gg/wiki/Kal'tsit)"
+        }
+      ],
+      "components": [
+        [
+          "View an outfit…"
+        ]
+      ]
+    }
+  ]
+}

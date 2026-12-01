@@ -1,0 +1,11 @@
+{
+  "replies": [
+    {
+      "embeds": [
+        {
+          "description": "```\n> /preferences list\n> accessing personnel codenames...\n\n> Personnel codenames\n\nNo codenames set with /preferences codename yet.\n\nEveryone else is addressed as Doctor. The bot owner is Hierda.\n\n// primitive rhodes island terminal service\n```"
+        }
+      ]
+    }
+  ]
+}

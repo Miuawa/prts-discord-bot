@@ -1,0 +1,23 @@
+{
+  "replies": [
+    {
+      "embeds": [
+        {
+          "description": "```\n> /materials operator: Exusiai\n> accessing materials planning...\n\n> Exusiai · Everything\n\n★★★★★★ Sniper · covers Elite 1, Elite 2, skill levels 2 to 7, masteries (3 skills to M3), modules to stage 3 (Exusiai's Surprise, Welcome to Penguin Logistics).\nLMD: 810,000\n\n-- tier 5 (rarest) --\nData Supplement Instrument ×40 · Polymerization Preparation ×24 · Module Data Block ×24 · D32 Steel ×8 · Crystalline Electronic Unit ×6 · Sniper Dualchip ×4 · Nucleic Crystal Sinter ×2\n\n-- tier 4 --\nData Supplement Stick ×120 · Skill Summary - 3 ×107 · White Horse Kohl ×20 · Grindstone Pentahydrate ×13 · Sugar Lump ×11 · Manganese Trihydrate ×11 · Polyester Lump ×6 · RMA70-24 ×4 · Orirock Concentration ×4 · Optimized Device ×3\n\n-- tier 3 --\nSkill Summary - 2 ×24 · Aketon ×11 · Oriron Cluster ×10 · Loxic Kohl ×6 · Sniper Chip ×5 · Integrated Device ×4\n\n-- tier 2 --\nOrirock Cube ×12 · Skill Summary - 1 ×10 · Sugar ×5 · Polyketon ×4 · Polyester ×4 · Oriron ×4\n\n-- tier 1 (common) --\nOrirock ×6 · Damaged Device ×4\n\n-- where to farm --\n/farm material:White Horse Kohl · /farm material:Grindstone Pentahydrate · /farm material:Sugar Lump\n\n// primitive rhodes island terminal service · totals from the en game data\n```\n[Exusiai · Everything](https://arknights.wiki.gg/wiki/Exusiai)"
+        }
+      ],
+      "components": [
+        [
+          "Everything",
+          "Elite 1",
+          "Elite 2"
+        ],
+        [
+          "Skills",
+          "Masteries",
+          "Modules"
+        ]
+      ]
+    }
+  ]
+}
