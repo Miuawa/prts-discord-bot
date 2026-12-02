@@ -1,5 +1,20 @@
 # Changelog
 
+## Unreleased
+
+### For developers
+- Release notes come from this file: pushing a `v*` tag creates the GitHub release from the
+  version's section, and the run's summary has a short plain-text Ko-fi post
+  (`bun run release-notes [--kofi | --draft | --check]`). CI checks that the version in
+  `package.json` has a section here.
+- Weekly update check: Dependabot looks at the dependencies and GitHub Actions every Monday and
+  opens a pull request only when something is out of date (minor and patch updates grouped).
+- Docs sync check: `bun run docs` compares the registered commands (`bun src/bot.ts --dry-run
+  --json`) with the README, and with `--wiki` / `--sheet` the wiki Commands page and the test
+  sheet. CI fails on README gaps and warns about the wiki.
+- README screenshots of a few cards (`bun run screenshots`), drawn from real replies without any
+  pictures.
+
 ## 0.3.0 (2026-12-01)
 
 ### Work in progress (not fully tested yet)

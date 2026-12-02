@@ -1,0 +1,32 @@
+# Weekly update check. Dependabot opens a pull request only when something is out of date;
+# CI (ci.yml) runs on every one, so a green PR has passed the same checks as a normal change. Security fixes come as soon as
+# an advisory is published, not only on Mondays (needs "Dependabot alerts" and "Dependabot security updates" turned on
+# under Settings > Code security).
+version: 2
+updates:
+  - package-ecosystem: bun
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+      time: '06:00'
+      timezone: Asia/Bangkok
+    open-pull-requests-limit: 5
+    commit-message:
+      prefix: deps
+    groups:
+      # Minor and patch updates together in one PR a week; major versions get their own PR.
+      minor-and-patch:
+        update-types: [minor, patch]
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+      time: '06:00'
+      timezone: Asia/Bangkok
+    commit-message:
+      prefix: ci
+    groups:
+      actions:
+        patterns: ['*']

@@ -107,6 +107,7 @@ if (process.argv.includes('--help') || process.argv.includes('-h')) {
       '  (no flag)   connect to Discord and open the Claude bridge on 127.0.0.1\n' +
       '  --takeover  if PRTS is running on another device, stop it there and run here\n' +
       '  --dry-run   load all modules, list the slash commands, exit (no token needed)\n' +
+      '              (add --json for the full list with options, as JSON)\n' +
       '  --help      show this text\n\n' +
       `Settings: environment, then ${REPO_ENV_FILE}, then ${ENV_FILE}.\n` +
       'See .env.example and README.md for every setting.\n',
@@ -1681,6 +1682,11 @@ client.once('clientReady', c => {
 })
 
 if (DRY_RUN) {
+  // --dry-run --json: the full command list as JSON (tools/docs-check.ts compares it with the docs).
+  if (process.argv.includes('--json')) {
+    process.stdout.write(`${JSON.stringify(SLASH_COMMANDS.map((c: any) => (typeof c.toJSON === 'function' ? c.toJSON() : c)))}\n`)
+    process.exit(0)
+  }
   const names = SLASH_COMMANDS.map((c: any) => (c.type === 3 ? `"${c.name}"` : `/${c.name}`))
   process.stdout.write(
     `prts bot (dry run): ${SLASH_COMMANDS.length} commands: ${names.join(' ')}\n` +

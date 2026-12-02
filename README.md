@@ -56,6 +56,22 @@ recruitment, music and more, plus a PRTS you can talk to, answered by the AI of 
   (batch/PowerShell launchers). Install it on several devices: only one runs at a time, and
   PRTS asks you in Discord which one ([One copy at a time](#one-copy-at-a-time)).
 
+## Screenshots
+
+<table>
+<tr>
+<td width="50%"><img src="docs/screenshots/help.png" alt="/help: the function list, grouped like the commands below"></td>
+<td width="50%"><img src="docs/screenshots/recruit.png" alt="/recruit: recruitment tag analysis for Top Operator and Healing"></td>
+</tr>
+<tr>
+<td width="50%"><img src="docs/screenshots/events.png" alt="/events schedule: running and upcoming events and headhunting banners"></td>
+<td width="50%"><img src="docs/screenshots/clearance.png" alt="/clearance levels: the security clearance levels 0 to 10"></td>
+</tr>
+</table>
+
+<sub>Real replies, drawn by <code>bun run screenshots</code> (no Discord needed; pictures such as
+operator art are left out).</sub>
+
 ## Commands
 
 Grouped like `/help` in Discord. Most commands take `private: True` so only you see the reply.
@@ -554,12 +570,26 @@ and [FAQ](https://github.com/Miuawa/prts-discord-bot/wiki/FAQ) wiki pages. Still
 bun run check      # type check, tests (offline, no keys), dry run
 bun run format     # Biome formatter
 bun run replies    # before/after check: what ~20 commands answer, compared with tests/replies/
+bun run docs       # are README, /help and the docs in sync with the commands? (see below)
+bun run screenshots   # redraw the README screenshots in docs/screenshots/
 ```
 
 `bun run replies` runs a fixed set of commands (no AI, no Discord; it does use the game data,
 wiki and Myrtle) and compares their replies with the saved ones, listing every reply that
 changed with a short diff. After an intended change, `bun run replies --update` saves the new
 baseline. `bun run replies operator` runs only the cases whose name contains "operator".
+
+`bun run docs` compares the commands PRTS registers (`bun src/bot.ts --dry-run --json`) with the
+README's command tables, and with `--wiki <folder>` the wiki's Commands page (a clone of the
+`.wiki` repository); CI runs both, and the wiki part only warns because it is updated
+separately. `/help` coverage is a test (`tests/help.test.ts`).
+
+Releases: add a `## x.y.z (date)` section to the [CHANGELOG](CHANGELOG.md)
+(`bun run release-notes --draft` lists the commits since the last tag to start from), set the same
+version in `package.json`, then push the tag `vx.y.z`. The Release workflow creates the GitHub
+release from that section and prepares a short plain-text post for Ko-fi in the run's summary
+(`bun run release-notes --kofi` prints it locally). Dependabot checks the dependencies and
+GitHub Actions every Monday and opens a pull request only when something is out of date.
 
 Contributions are welcome: see [CONTRIBUTING.md](CONTRIBUTING.md) and the
 [CHANGELOG](CHANGELOG.md).

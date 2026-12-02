@@ -13,7 +13,10 @@
     "test": "bun test",
     "replies": "bun tools/replies.ts",
     "format": "biome format --write .",
-    "check": "tsc --noEmit && bun test && bun src/bot.ts --dry-run"
+    "check": "tsc --noEmit && bun test && bun src/bot.ts --dry-run",
+    "docs": "bun tools/docs-check.ts",
+    "release-notes": "bun tools/release-notes.ts",
+    "screenshots": "bun tools/screenshots.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.14.0",

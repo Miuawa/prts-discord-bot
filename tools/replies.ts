@@ -13,6 +13,7 @@
 import { mkdirSync, readFileSync, writeFileSync, existsSync } from 'fs'
 import { join } from 'path'
 import { ROOT } from '../src/paths.ts'
+import { type Case, type Opts, fakeInteraction } from './fake-interaction.ts'
 
 process.env.PRTS_ARCHIVE_FILE ??= join(ROOT, 'tests', 'replies', '.archive.json')
 process.env.PRTS_CODENAMES_FILE ??= join(ROOT, 'tests', 'replies', '.codenames.json')
@@ -24,8 +25,6 @@ const { handlePreferences } = await import('../src/codename-command.ts')
 const { handleArchive } = await import('../src/archive.ts')
 const { terminalReplies } = await import('../src/theme.ts')
 
-type Opts = Record<string, string | number | boolean>
-type Case = { name: string; cmd: string; group?: string; sub?: string; opts?: Opts; run: (i: any) => Promise<unknown> }
 const ark = (name: string, cmd: string, sub: string | undefined, opts: Opts = {}): Case => ({ name, cmd, sub, opts, run: handleArk })
 const plus = (name: string, cmd: string, sub: string | undefined, opts: Opts = {}): Case => ({ name, cmd, sub, opts, run: handleArkPlus })
 
@@ -55,40 +54,8 @@ const CASES: Case[] = [
 
 /** A fake interaction that records every reply. */
 function fake(c: Case) {
-  const sent: unknown[] = []
+  const { i, sent } = fakeInteraction(c)
   const o = c.opts ?? {}
-  const get = (k: string) => (k in o ? o[k] : null)
-  const i: any = {
-    commandName: c.cmd,
-    user: { id: '100000000000000001', username: 'replytest', displayName: 'replytest', displayAvatarURL: () => '' },
-    guildId: null,
-    channelId: '200000000000000001',
-    channel: null,
-    memberPermissions: null,
-    deferred: false,
-    replied: false,
-    options: {
-      getSubcommand: () => c.sub ?? null,
-      getSubcommandGroup: () => c.group ?? null,
-      getString: get,
-      getInteger: get,
-      getNumber: get,
-      getBoolean: get,
-      getUser: () => null,
-      getChannel: () => null,
-      getAttachment: () => null,
-      getFocused: () => ({ name: '', value: '' }),
-    },
-    deferReply: async () => {
-      i.deferred = true
-    },
-    reply: async (p: unknown) => {
-      i.replied = true
-      sent.push(p)
-    },
-    editReply: async (p: unknown) => sent.push(p),
-    followUp: async (p: unknown) => sent.push(p),
-  }
   // Like bot.ts for people with the terminal look: system lines and the card header.
   if (TERMINAL)
     terminalReplies(

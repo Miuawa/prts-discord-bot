@@ -27,3 +27,11 @@ jobs:
         run: bun src/bot.ts --dry-run && PRTS_MODULES=roleplay bun src/bot.ts --dry-run
         env:
           PRTS_NO_SHEET_REFRESH: '1'
+      - name: CHANGELOG has a section for this version
+        run: bun tools/release-notes.ts --check
+      - name: Docs in sync with the commands (README fails; wiki gives warnings)
+        run: |
+          git clone --depth 1 --quiet https://github.com/Miuawa/prts-discord-bot.wiki.git "$RUNNER_TEMP/wiki" || echo "::warning::wiki clone failed; checking README only"
+          bun tools/docs-check.ts $( [ -d "$RUNNER_TEMP/wiki" ] && echo --wiki "$RUNNER_TEMP/wiki" )
+        env:
+          PRTS_NO_SHEET_REFRESH: '1'

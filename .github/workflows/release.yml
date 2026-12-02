@@ -1,0 +1,49 @@
+name: Release
+
+# Pushing a v* tag (for example v0.3.1) creates the GitHub release with that version's
+# CHANGELOG.md section as its text, and prepares a short plain-text post for Ko-fi
+# (in the run's summary and as the kofi-post artifact; nothing is posted to Ko-fi).
+# An existing release is left as it is, so hand edits are never overwritten.
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    if: github.repository == 'Miuawa/prts-discord-bot'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.5
+      - name: Release notes from CHANGELOG.md
+        run: |
+          v="${GITHUB_REF_NAME#v}"
+          bun tools/release-notes.ts "$v" > release-notes.md
+          bun tools/release-notes.ts "$v" --kofi > kofi-post.txt
+      - name: Create the GitHub release (if it does not exist yet)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            echo "Release $GITHUB_REF_NAME already exists; left unchanged."
+          else
+            gh release create "$GITHUB_REF_NAME" --title "PRTS ${GITHUB_REF_NAME#v}" --notes-file release-notes.md --verify-tag
+          fi
+      - name: Ko-fi post
+        run: |
+          {
+            echo '### Ko-fi post (copy, check, then post by hand)'
+            echo '```text'
+            cat kofi-post.txt
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: kofi-post
+          path: kofi-post.txt
