@@ -1,103 +1,126 @@
-# PRTS Discord bot
+<div align="center">
+
+# PRTS
+
+**Primitive Rhodes Island Terminal Service, as a Discord bot**
+
+An unofficial, Arknights-themed bot for your server: operator cards, tier list, farming,
+recruitment, music and more, plus a PRTS you can talk to, answered by the AI of your choice.
 
 [![CI](https://github.com/Miuawa/prts-discord-bot/actions/workflows/ci.yml/badge.svg)](https://github.com/Miuawa/prts-discord-bot/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/Miuawa/prts-discord-bot?include_prereleases&sort=semver)](https://github.com/Miuawa/prts-discord-bot/releases)
 [![License](https://img.shields.io/github/license/Miuawa/prts-discord-bot)](LICENSE)
 ![Bun](https://img.shields.io/badge/runtime-Bun-black?logo=bun)
 ![TypeScript](https://img.shields.io/badge/TypeScript-strict-3178c6?logo=typescript&logoColor=white)
+[![Wiki](https://img.shields.io/badge/docs-wiki-e0383e)](https://github.com/Miuawa/prts-discord-bot/wiki)
 
-An unofficial, Arknights-themed Discord bot. Instant commands (operator cards, tier list,
-farming, recruitment, music and more) are answered by the bot itself. `/prts` chat goes to an
-AI of your choice: a [Claude Code](https://code.claude.com) session on your PC (with a Claude
-Pro/Max plan), the Anthropic API, or any OpenAI-compatible model, including one you run
-yourself. Extra features are optional [modules](#modules).
+[Features](#features) · [Commands](#commands) · [Getting started](#getting-started) ·
+[Running PRTS](#running-prts) · [Configuration](#configuration) · [Troubleshooting](#troubleshooting) ·
+[Support](#support) · [Credits](#credits)
 
+</div>
+
+> [!NOTE]
 > **Unofficial fan project.** Not affiliated with, endorsed by or sponsored by Anthropic,
 > Discord, Hypergryph, Studio Montagne or Yostar. No game assets or story text are included;
 > game data is fetched at runtime from public community sources. See [NOTICE](NOTICE).
 
-**Documentation:** the [Wiki](https://github.com/Miuawa/prts-discord-bot/wiki) has a guided tour:
+**New here?** The [Wiki](https://github.com/Miuawa/prts-discord-bot/wiki) is the guided tour:
 [Installation](https://github.com/Miuawa/prts-discord-bot/wiki/Installation),
 [Configuration](https://github.com/Miuawa/prts-discord-bot/wiki/Configuration),
 [Commands](https://github.com/Miuawa/prts-discord-bot/wiki/Commands),
+[Security clearance](https://github.com/Miuawa/prts-discord-bot/wiki/Security-Clearance),
 [Modules](https://github.com/Miuawa/prts-discord-bot/wiki/Modules),
 [Troubleshooting](https://github.com/Miuawa/prts-discord-bot/wiki/Troubleshooting) and
-[FAQ](https://github.com/Miuawa/prts-discord-bot/wiki/FAQ). This README stays the full reference.
+[FAQ](https://github.com/Miuawa/prts-discord-bot/wiki/FAQ). This README is the full reference.
 
 ## Features
 
-- **Arknights tools, no AI needed**: `/operator`, `/skin`, `/tier`, `/farm`,
-  `/recruit`, `/base`, `/events`, `/enemy`, `/stage`, `/compare`, `/materials`, `/myrtle`, `/wiki`,
-  `/story`, `/help`. Every answer is a compact PRTS card with buttons for details: an operator
-  card opens its modules, outfits, base skills and materials; long lists get page buttons.
-- **Utilities**: `/roll` (dice like `2d6+3`, `4d6kh3`, `d%`; coin toss; pick an option), `/remind`, `/status`,
-  and `/help` in pages (one per group, with a details menu).
-- **Real-time logging**: "Log to PRTS" (right-click a message › Apps) saves one message;
-  `/log start|end|status` records a channel's conversation; `/archive` lists, opens, renames,
-  seals, redacts and deletes the records.
-- **Preferences**: `/preferences codename` sets what PRTS calls someone ("Welcome home, Texas.");
-  `/preferences terminal on: true` *(work in progress)* shows every answer as plain terminal text
-  instead of cards, for that person only (off by default; `/music` and `/events announce` stay classic).
-- **Voice**: `/music` (local files, uploads, anything `yt-dlp` plays, lyrics) and `/music voice`
-  (official operator voice lines).
-- **Talk to PRTS**: `/prts` and the "Ask PRTS" message command, with Discord pairing. Local models
-  can search the web and read links (`PRTS_WEB_SEARCH=on`); with `PRTS_BACKEND=auto` a local
+- **Arknights tools, no AI needed.** Every answer is a compact PRTS card with buttons for the
+  details: an operator card opens its modules, outfits, base skills and materials, and long
+  lists get page buttons. Names autocomplete as you type.
+- **Talk to PRTS.** `/prts` and the "Ask PRTS" message command go to the AI you pick: a
+  [Claude Code](https://code.claude.com) session on your PC (with a Claude Pro/Max plan), the
+  Anthropic API, or any OpenAI-compatible model, including one you run yourself. Local models
+  can search the web and read links (`PRTS_WEB_SEARCH=on`), and with `PRTS_BACKEND=auto` a local
   model takes over when the Claude narrator stops answering *(work in progress)*.
-- **Security clearance**: everyone can use the instant commands; the AI, music and settings need a
-  clearance level from 0 to 9 (the Doctor's 8 from the game, and 9 for the owner). `/clearance` grants, revokes and
-  blocks from Discord, with cooldowns for lower levels. See [Security clearance](#security-clearance).
-- **Pick your AI**: `claude-code`, `anthropic`, `openai-compatible` or `auto` (Claude when its
-  session is up, another model otherwise).
-- **Modules**: add-ons you enable in `.env`, each with its own commands and AI settings.
-- Runs on **Linux** (systemd user units) and **Windows** (batch/PowerShell launchers).
-- **Several devices, one PRTS**: install it on more than one computer; only one runs at a time,
-  and starting it on another device asks in Discord which one should run (see
-  [One copy at a time](#one-copy-at-a-time)).
+- **Music and voice lines.** `/music` plays local files, uploads, anything `yt-dlp` plays, with
+  lyrics; `/music voice` plays official operator voice lines.
+- **Real-time logging.** "Log to PRTS" saves one message, `/log` records a whole conversation,
+  and `/archive` lets you browse, rename, seal and redact the records.
+- **Security clearance.** Everyone can use the instant commands; the AI, music and settings
+  need a clearance level from 0 to 9, managed from Discord with `/clearance`.
+- **Yours to shape.** `/preferences` sets what PRTS calls you ("Welcome home, Texas.") and an
+  optional terminal look *(work in progress)*. Extra features come as optional [modules](#modules).
+- **Runs where you are.** Linux (systemd user units, or [Docker](docs/docker.md)) and Windows
+  (batch/PowerShell launchers). Install it on several devices: only one runs at a time, and
+  PRTS asks you in Discord which one ([One copy at a time](#one-copy-at-a-time)).
 
-## Modules
+## Commands
 
-| Module | What it does | Guide |
-|---|---|---|
-| `control` | Desktop tool (Linux): a tray icon and window to start, stop and autostart the bot, the Claude Code narrator and the local model. Not loaded by the bot; install it with its script. | [modules/control/README.md](modules/control/README.md) |
+Grouped like `/help` in Discord. Most commands take `private: True` so only you see the reply.
+The [Commands](https://github.com/Miuawa/prts-discord-bot/wiki/Commands) wiki page has every
+option and example.
 
-The roleplay module (`/rp`) was removed on 2026-12-01 for a rework; its last version is the
-git tag `roleplay-module-v1`. Enable bot modules with `PRTS_MODULES=<name>` (comma-separated) in `.env` and restart the bot.
-Without `PRTS_MODULES`, none are loaded. Desktop modules like `control` are installed
-separately and don't go in `PRTS_MODULES`. A module from elsewhere goes into
-`modules/<name>/`. To write your own, see [docs/modules.md](docs/modules.md).
+**Conversation (AI)** *(clearance 3)*
 
-## Architecture
-
-```
-Discord ──► src/bot.ts ── instant commands, music, access control (always on)
-              │   │
-              │   ├── modules/<name>/index.ts      optional add-ons (PRTS_MODULES)
-              │   │
-              │   └── AI turns, per the backend settings:
-              │         claude-code ──► WebSocket on 127.0.0.1 ──► src/server.ts ◄─ MCP ─ Claude Code narrator
-              │         anthropic ─────► Anthropic Messages API (official SDK)
-              │         openai-compatible ► any /v1/chat/completions server
-              ▼
-           replies posted to Discord
-```
-
-| Path | Role |
+| Command | What it does |
 |---|---|
-| `src/bot.ts` | The Discord connection: access control, slash commands, module loading, the bridge for Claude Code, and routing of AI turns. Keeps running when Claude restarts. |
-| `src/server.ts` | MCP server Claude Code loads (from `.mcp.json`). Relays Discord events to Claude and its `reply`/`react`/`edit_message`/`fetch_messages`/`download_attachment` calls back to the bot. Connects only when `PRTS_LAUNCHER=1`. |
-| `src/ai/` | Backend settings (`config.ts`), the Anthropic and OpenAI-compatible clients (`providers.ts`), history and turn handling for API models (`turns.ts`), the `/prts` prompt (`chat.ts`). |
-| `src/modules.ts` | The module interface and loader. |
-| `src/ark.ts`, `ark/`, `arkplus.ts` | Arknights commands (game data from the ArknightsAssets GitHub mirror, community sheets, wiki, story reader). `ark.ts` routes them; `ark/` has one file per command plus the shared game data and sheets. |
-| `src/equip.ts`, `enemy.ts` | Parsing of module effects and enemy handbook data from the game tables. |
-| `src/theme.ts`, `pages.ts`, `common.ts` | The shared PRTS look (colours, header, footer), page buttons for long replies, and shared URLs and helpers. |
-| `src/visits.ts` | Visit times for PRTS-style greetings in `/prts`. |
-| `src/music.ts`, `lyrics.ts`, `voice.ts` | Music player, lyrics lookup, voice lines. |
-| `src/env.ts`, `paths.ts` | Settings loading and shared folder locations. |
+| `/prts message:` | Talk to PRTS: lore, game help, research, or just chat |
+| Ask PRTS | Right-click a message › Apps: PRTS answers about that message |
 
-The instant commands always answer. When the chosen AI can't answer (for example the Claude
-Code narrator isn't running), AI requests get an "offline" notice.
+**Arknights records**
 
-## Requirements
+| Command | What it does |
+|---|---|
+| `/operator` | Operator card: class, faction, tier, modules, outfits, base skills, materials, links |
+| `/skin` | Operator outfits: art, artist, how to get, animated/chibi |
+| `/tier` | AK Tier List by tier, class or operator |
+| `/farm` | Best stages to farm a material |
+| `/recruit` | Recruitment tag calculator |
+| `/base` | Base (RIIC) skills and team combos |
+| `/materials` | What an operator needs to be raised |
+| `/compare` | Two operators side by side |
+| `/stage` | Stage cost, recommended level and drops |
+| `/enemy` | An enemy's stats, abilities and handbook entry |
+| `/events schedule` · `announce` | Current and upcoming events and banners, and automatic bulletins in a channel |
+| `/wiki` | Search the Arknights Terra Wiki |
+| `/story` | Find a story chapter and link it in Timo's story reader |
+| `/help command: links` | Useful Arknights sites and the community sheets PRTS uses |
+
+**Myrtle**
+
+| Command | What it does |
+|---|---|
+| `/myrtle` | myrtle.moe player profiles, rosters, pulls, inventory, lookback, showcase, plans, leaderboard; `link` your account |
+
+**Utilities**
+
+| Command | What it does |
+|---|---|
+| `/roll dice` · `coin` · `choose` | Dice (`2d6+3`, `4d6kh3`, `d%`), coin toss, or let PRTS choose |
+| `/remind add` · `list` · `cancel` | Reminders in the channel or by DM |
+| Log to PRTS · `/log` · `/archive` | Real-time logging: save messages and conversations, browse the records |
+| `/preferences codename` · `terminal` | Your codename, and how PRTS looks to you |
+| `/status` | Is the narrative core online? |
+| `/help` | The guide, one page per group, with a details menu |
+
+**Audio**
+
+| Command | What it does |
+|---|---|
+| `/music` | Music player in your voice channel: play, search, radio, queue, lyrics and more |
+| `/music voice` | Play an operator's voice line in voice chat |
+
+**Security clearance**
+
+| Command | What it does |
+|---|---|
+| `/clearance` | Your level, and the staff tools: grant, revoke, block, list, require |
+
+## Getting started
+
+### Requirements
 
 - [Bun](https://bun.sh) 1.1 or newer.
 - A Discord application with a bot user.
@@ -110,17 +133,17 @@ Code narrator isn't running), AI requests get an "offline" notice.
 - For music and attachments: `ffmpeg`/`ffprobe`; for links: `yt-dlp`.
 - For the Linux narrator service: `tmux`.
 
-## Quick start
+### Quick start
 
 ```bash
-git clone <this repo> prts-bot && cd prts-bot
+git clone https://github.com/Miuawa/prts-discord-bot.git prts-bot && cd prts-bot
 cp .env.example .env                       # edit settings (see Configuration)
 bun install
 bun src/bot.ts --dry-run                   # checks the setup without a token
 ```
 
-Then set up Discord (next section), store the token, choose an AI, and start the bot with
-`bun src/bot.ts`, or use the Linux/Windows launchers below.
+Then follow the four steps below (Discord app, token, people, AI) and start the bot with
+`bun src/bot.ts`, or use the [Linux](#linux-systemd-user-services) or [Windows](#windows) launchers.
 
 ### 1. Create the Discord app
 
@@ -149,8 +172,9 @@ The official Claude Code Discord plugin's `/discord:configure <token>` writes th
 
 Everyone can use the instant commands. The AI (`/prts`, "Ask PRTS", chatting by message)
 needs security clearance 3, which users in `allowFrom` of `~/.claude/channels/discord/access.json`
-have (see [Security clearance](#security-clearance)). The file format is the one of Anthropic's Discord plugin, so its `/discord:access` skill can
-manage it (install with `/plugin install discord@claude-plugins-official` in Claude Code):
+have (see [Security clearance](#security-clearance)). The file format is the one of Anthropic's
+Discord plugin, so its `/discord:access` skill can manage it (install with
+`/plugin install discord@claude-plugins-official` in Claude Code):
 
 1. DM the bot; it answers with a pairing code. In Claude Code run `/discord:access pair <code>`.
 2. `/discord:access allow <user-id>` for each friend, `/discord:access policy allowlist`.
@@ -164,7 +188,44 @@ Or write the file yourself:
 
 (Turn on Discord's Developer Mode to copy IDs.)
 
-### Security clearance
+### 4. Choose the AI for `/prts`
+
+**Claude Code (subscription)**: `PRTS_BACKEND=claude-code` (the default). Start Claude Code
+**in the repo root** with `PRTS_LAUNCHER=1` and the development channel flag, so it loads
+`src/server.ts` from [`.mcp.json`](.mcp.json):
+
+```bash
+PRTS_LAUNCHER=1 claude --model sonnet --dangerously-load-development-channels server:discord
+```
+
+Every time it starts, Claude Code asks you to confirm "Loading development channels":
+choose **"I am using this for local development"** (one keypress). The launchers below start
+it the same way; on Linux, answer the prompt in the tmux session
+(`tmux attach -t prts-narrator`). Until you confirm, the narrator is not connected; with
+`auto`, the fallback model answers meanwhile. Run `claude` once in the folder first to sign
+in, trust the folder and enable the `discord` MCP server (see [Troubleshooting](#troubleshooting)).
+
+**Anthropic API**:
+
+```ini
+PRTS_BACKEND=anthropic
+ANTHROPIC_API_KEY=sk-ant-...      # better in ~/.claude/channels/discord/.env
+PRTS_MODEL=claude-sonnet-5-5        # default; claude-opus-5-5 is stronger, claude-haiku-5-5 cheaper
+```
+
+**Your own model or another API** (llama.cpp, Ollama, LM Studio, OpenRouter, OpenAI, ...):
+
+```ini
+PRTS_BACKEND=openai-compatible
+PRTS_BASE_URL=http://127.0.0.1:8081/v1   # Ollama: :11434/v1, LM Studio: :1234/v1
+PRTS_MODEL=<model id>
+#PRTS_API_KEY=<key, for cloud APIs>
+```
+
+The instant commands always answer. When the chosen AI can't answer (for example the Claude
+Code narrator isn't running), AI requests get an "offline" notice.
+
+## Security clearance
 
 Every Discord user has a clearance level from 0 to 9, and each function needs one
 (`src/clearance.ts`). Below it, PRTS answers "Insufficient permissions." with the level needed.
@@ -186,6 +247,9 @@ Level 10 is Priestess, PRTS's creator: shown in `/clearance levels`, held by nob
 | 8 | Doctor | Everything except the special permissions, no cooldowns. For trusted friends |
 | 9 | Hierda | The bot owner (the Discord application owner), with the special permissions: the narrator's permission prompts (Allow / Deny, which let the AI act on the PC running PRTS), and `/clearance require`. These always stay at 9 |
 
+<details>
+<summary><b>Where levels come from, cooldowns and records</b></summary>
+
 Where a level comes from, first match wins: the application owner (9), a record made with
 `/clearance`, `PRTS_OWNER_ID` (8), `RP_OWNER_IDS` (5), `allowFrom` in `access.json` (3), everyone
 else (1). So paired users keep what they had, and pairing still gives new users level 3.
@@ -195,56 +259,158 @@ Members with Manage Server count as staff (4) for music stop/clear and the updat
 their own server. Opted-in channels (`groups` in `access.json`) keep their own rule for who may talk.
 
 - `/clearance grant|revoke` (level 5+) and `block|unblock` (level 4+) change people below your own
-  level, to a level below your own. `/clearance require` (owner only) changes the level a function needs; the special permissions
-  always stay at 9.
+  level, to a level below your own. `/clearance require` (owner only) changes the level a function
+  needs; the special permissions always stay at 9.
 - Records are kept in `access.json` itself, under its `clearance` key (an older separate
   `clearance.json` is merged in once at start-up, with `.bak-<date>` copies of both); every change is
   logged with who made it in `logs/clearance.log`. With `DISCORD_ACCESS_MODE=static` they are read-only.
 - Levels below 4 have cooldowns: instant commands 12 per 30 s, music 8 per 20 s, the AI once per
-  5 s and 40 per hour, add-on modules 10 per minute and 120 per hour (the `roleplay` limit key). The `clearance` key in `access.json` can override them
-  (`"limits"`, `"exemptLevel"`) and the level everyone starts at (`"defaultLevel"`, 1 to 3).
+  5 s and 40 per hour, add-on modules 10 per minute and 120 per hour (the `roleplay` limit key).
+  The `clearance` key in `access.json` can override them (`"limits"`, `"exemptLevel"`) and the
+  level everyone starts at (`"defaultLevel"`, 1 to 3).
 - `dmPolicy: "disabled"` in `access.json` still closes PRTS to everyone but the owner.
 
-### 4. Choose the AI for `/prts`
+</details>
 
-**Claude Code (subscription)**: `PRTS_BACKEND=claude-code` (the default). Start Claude Code
-**in the repo root** with `PRTS_LAUNCHER=1` and the development channel flag, so it loads
-`src/server.ts` from [`.mcp.json`](.mcp.json):
+## Running PRTS
+
+### Linux (systemd user services)
 
 ```bash
-PRTS_LAUNCHER=1 claude --model sonnet --dangerously-load-development-channels server:discord
+linux/install.sh                        # renders the units into ~/.config/systemd/user, creates .env
+systemctl --user enable --now prts-bot.service
+systemctl --user enable --now prts-backup.timer    # nightly backup of settings and saved data
+# Only for the claude-code (or auto) backend:
+systemctl --user enable --now prts-narrator.service           # Claude Code narrator in tmux
+systemctl --user enable --now prts-narrator-restart.timer     # fresh narrator session at 05:00 (confirm its prompt)
+# Only for a local model on llama.cpp:
+systemctl --user enable --now llama-server.service
+loginctl enable-linger "$USER"          # optional: keep running while logged out
 ```
 
-Every time it starts, Claude Code asks you to confirm "Loading development channels":
-choose **"I am using this for local development"** (one keypress). The launchers below start
-it the same way; on Linux, answer the prompt in the tmux session
-(`tmux attach -t prts-narrator`). Until you confirm, the narrator is not connected; with
-`auto`, the fallback model answers meanwhile. Run `claude` once in the folder first to sign in, trust the folder and enable the
-`discord` MCP server (see Troubleshooting).
+- `linux/install.sh --no-narrator --no-llama` installs only what an API-only setup needs.
+  For a local model, keep the llama unit: it replaces the `llama-server.service` some
+  llama.cpp packages ship, which starts without a model on another port. Set `LLAMA_MODEL`
+  (and `LLAMA_HOST`, `LLAMA_PORT`) in `.env` first.
+  Units of enabled modules (`modules/<name>/linux/systemd/`) are installed too.
+- To switch services on and off from the desktop, install the [`control`](modules/control/README.md) module.
+- Watch the narrator: `tmux attach -t prts-narrator` (detach with `Ctrl-b d`).
+- Logs: `journalctl --user -u prts-bot -f`, `logs/narrator.log`.
+- `linux/restart-bot.sh` restarts only the bot; `linux/restart-narrator.sh` saves the chat
+  to `logs/` and starts a fresh narrator session.
+- Re-run `linux/install.sh` after moving the folder or changing `PRTS_MODULES`.
 
-**Anthropic API**:
+### Docker (optional)
 
-```ini
-PRTS_BACKEND=anthropic
-ANTHROPIC_API_KEY=sk-ant-...      # better in ~/.claude/channels/discord/.env
-PRTS_MODEL=claude-sonnet-5-5        # default; claude-opus-5-5 is stronger, claude-haiku-5-5 cheaper
-```
+Prefer containers? [docs/docker.md](docs/docker.md) runs the bot in Docker instead (the
+narrator and any local model stay on the host).
 
-**Your own model or another API** (llama.cpp, Ollama, LM Studio, OpenRouter, OpenAI, ...):
+### Windows
 
-```ini
-PRTS_BACKEND=openai-compatible
-PRTS_BASE_URL=http://127.0.0.1:8081/v1   # Ollama: :11434/v1, LM Studio: :1234/v1
-PRTS_MODEL=<model id>
-#PRTS_API_KEY=<key, for cloud APIs>
-```
+> [!WARNING]
+> The Windows scripts were adapted for this release but have not been tested on Windows yet.
+> Reports and fixes are welcome.
 
+- `windows\start-bot.bat` runs the bot in a restart loop (log in `logs\bot.log`). That's all an
+  API-only setup needs.
+- `windows\start-narrator.bat` (for `claude-code`) starts the bot hidden in the background,
+  then the Claude Code narrator in its window.
+- `windows\stop-bot.bat`, `windows\stop-narrator.bat` stop them. `stop-bot.bat` asks the bot to
+  shut down cleanly first, so another device can take over at once.
+- `windows\takeover-bot.bat` starts PRTS here even if another device runs it (that one hands over).
+- PRTS Control for Windows (tray app): see [modules/control](modules/control/README.md#windows).
+- `powershell -File windows\register-tasks.ps1` registers the narrator watchdog (every 5 min)
+  and a fresh narrator session at 05:00.
+- After every narrator start (including the watchdog and the 05:00 restart), confirm Claude
+  Code's "Loading development channels" prompt in the narrator window.
+
+### Backups
+
+`prts-backup.timer` runs `linux/backup.sh` every night at 03:30 (or at the next login if the PC
+was off). It saves what isn't in git: `.env`, `cache/` (reminders, music history, saved links,
+codenames, archive records, announce channels) and the Discord state folder (token,
+`access.json`, `bridge.key`), plus PRTS Control's service list. Game data caches and Discord
+attachments are left out because they download again.
+
+<details>
+<summary><b>Backup settings and restoring</b></summary>
+
+- Backups go to `~/PRTS-backups/bot/` and the newest 7 are kept. They contain your token, so the
+  folder is mode 700 and each file 600; keep them off shared or synced drives. Settings in `.env`:
+  `PRTS_BACKUP_DIR`, `PRTS_BACKUP_KEEP`, `PRTS_BACKUP_EXTRA` (more paths) and
+  `PRTS_BACKUP_GPG_RECIPIENT` (encrypt every backup to one of your gpg keys).
+- Back up now: `systemctl --user start prts-backup.service` (or **Back up now** in PRTS Control,
+  which also shows the last result). List: `linux/backup.sh --list`.
+- Restore: stop the bot, extract over the same paths, start it again:
+
+  ```bash
+  systemctl --user stop prts-bot.service
+  tar --zstd -xpf ~/PRTS-backups/bot/prts-bot-<date>.tar.zst -C /
+  systemctl --user start prts-bot.service
+  ```
+
+  For an encrypted one: `gpg -d <file>.tar.zst.gpg | tar --zstd -xpf - -C /`.
+
+</details>
+
+### One copy at a time
+
+Two copies logged in with the same token would both answer every command (double replies,
+buttons that stop working). So PRTS keeps a pinned **Terminal Registry** message in the bot
+owner's DMs: "PRTS is running on *device name*", updated every minute. You can install PRTS on
+as many devices as you like (a desktop, a laptop, a server); only one runs at a time.
+
+<details>
+<summary><b>Switching devices, takeover and settings</b></summary>
+
+- **Start it on a second device** while another runs it, and the new copy does not connect.
+  It posts a card in the same DM: "PRTS is running on **A**, and **B** is starting it too",
+  with **Run on B** and **Keep on A**. Only the bot owner can press them. Run on B makes A
+  hand over and stop; Keep on A makes B give up. No answer in 10 minutes = B gives up.
+- **Switch without asking**: `windows\takeover-bot.bat`, `linux/takeover.sh`,
+  `bun src/bot.ts --takeover`, or PRTS Control's **Take over**. The running device hands over
+  at its next check-in (within a minute).
+- **A device that stopped** (clean stop, crash, power cut, no network) frees the registry: at
+  once after a clean stop, after 3 minutes without check-ins otherwise.
+- A copy that gives up or hands over exits with **code 4**, and the launchers (systemd,
+  `start-bot.bat`) do not restart it.
+- `PRTS_DUPLICATE=ask` (default) / `takeover` / `refuse`, `PRTS_INSTANCE_NAME` (the device
+  name shown, default the computer name), `PRTS_INSTANCE_CHANNEL` (keep the registry in a
+  channel instead of DMs), `PRTS_OWNER_ID` (another user who may press the buttons). See
+  `.env.example`.
+- Older PRTS versions don't check in. If one still runs somewhere, two copies answer the same
+  command and PRTS DMs you "Unregistered terminal detected".
+
+</details>
+
+### Clean-up
+
+PRTS doesn't let files pile up. Choose the times in PRTS Control's **Clean-up** row: two
+dropdowns for the usual choices, and **Custom...** to type any value. They are saved in
+`cache/cleanup.json`, and the bot reads them again at every run, so nothing needs a restart. A
+setting in `.env` wins over PRTS Control. 0 turns a rule off.
+
+| What | Default | `.env` setting |
+|---|---|---|
+| Attachments (pictures, GIFs, files people send, in `inbox/`) are deleted this long after the reply in that chat, Claude or local model | 10 minutes | `PRTS_INBOX_AFTER_REPLY_MINUTES` |
+| ...and at the latest after this, answered or not (0 = keep all, also no deleting after the reply) | 1 hour | `PRTS_INBOX_KEEP_MINUTES` |
+| Saved narrator chats in `logs/chat-logs/` (they hold the Discord messages) are deleted after | 90 days | `PRTS_CHAT_LOGS_KEEP_DAYS` |
+| A `logs/*.log` over this size is cut to its newest part | 5 MB | `PRTS_LOG_MAX_MB` |
+| The clean-up runs every | 10 minutes | `PRTS_CLEANUP_EVERY_MINUTES` |
+
+Your archive records are never deleted. On Windows, `bot.log` and `llama.log` (held open while
+they run) become `bot.old.log` / `llama.old.log` at the next restart once they pass 10 MB.
 
 ## Configuration
 
 Settings come from the real environment, then `<repo>/.env` (or `PRTS_ENV_FILE`), then
 `~/.claude/channels/discord/.env`. The first one that sets a variable wins.
-[`.env.example`](.env.example) lists them all. Module settings are in each module's README.
+[`.env.example`](.env.example) lists them all, and the
+[Configuration](https://github.com/Miuawa/prts-discord-bot/wiki/Configuration) wiki page groups
+them by purpose. Module settings are in each module's README.
+
+<details>
+<summary><b>All settings</b></summary>
 
 | Variable | Default | What it does |
 |---|---|---|
@@ -289,118 +455,57 @@ Settings come from the real environment, then `<repo>/.env` (or `PRTS_ENV_FILE`)
 | `PRTS_MUSIC_DIR` | `<repo>/music` | Local music library for `/music`. |
 | `PRTS_YTDLP`, `PRTS_FFPROBE` | `yt-dlp`, `ffprobe` | Program paths. |
 
-## Running on Linux (systemd user services)
+</details>
 
-```bash
-linux/install.sh                        # renders the units into ~/.config/systemd/user, creates .env
-systemctl --user enable --now prts-bot.service
-systemctl --user enable --now prts-backup.timer    # nightly backup of settings and saved data
-# Only for the claude-code (or auto) backend:
-systemctl --user enable --now prts-narrator.service           # Claude Code narrator in tmux
-systemctl --user enable --now prts-narrator-restart.timer     # fresh narrator session at 05:00 (confirm its prompt)
-# Only for a local model on llama.cpp:
-systemctl --user enable --now llama-server.service
-loginctl enable-linger "$USER"          # optional: keep running while logged out
+## Modules
+
+Modules are add-ons you switch on yourself. Enable bot modules with `PRTS_MODULES=<name>`
+(comma-separated) in `.env` and restart the bot; without `PRTS_MODULES`, none are loaded.
+Desktop modules like `control` are installed separately and don't go in `PRTS_MODULES`. A module
+from elsewhere goes into `modules/<name>/`. To write your own, see [docs/modules.md](docs/modules.md).
+
+| Module | What it does | Guide |
+|---|---|---|
+| `control` | Desktop tool (Linux): a tray icon and window to start, stop and autostart the bot, the Claude Code narrator and the local model. Not loaded by the bot; install it with its script. | [modules/control/README.md](modules/control/README.md) |
+
+The roleplay module (`/rp`) was removed on 2026-12-01 for a rework; its last version is the
+git tag `roleplay-module-v1`.
+
+## How it works
+
+```
+Discord ──► src/bot.ts ── instant commands, music, access control (always on)
+              │   │
+              │   ├── modules/<name>/index.ts      optional add-ons (PRTS_MODULES)
+              │   │
+              │   └── AI turns, per the backend settings:
+              │         claude-code ──► WebSocket on 127.0.0.1 ──► src/server.ts ◄─ MCP ─ Claude Code narrator
+              │         anthropic ─────► Anthropic Messages API (official SDK)
+              │         openai-compatible ► any /v1/chat/completions server
+              ▼
+           replies posted to Discord
 ```
 
-- `linux/install.sh --no-narrator --no-llama` installs only what an API-only setup needs.
-  For a local model, keep the llama unit: it replaces the `llama-server.service` some
-  llama.cpp packages ship, which starts without a model on another port. Set `LLAMA_MODEL`
-  (and `LLAMA_HOST`, `LLAMA_PORT`) in `.env` first.
-  Units of enabled modules (`modules/<name>/linux/systemd/`) are installed too.
-- Prefer containers? [docs/docker.md](docs/docker.md) runs the bot in Docker instead (optional;
-  the narrator and any local model stay on the host).
-- To switch services on and off from the desktop, install the [`control`](modules/control/README.md) module.
-- Watch the narrator: `tmux attach -t prts-narrator` (detach with `Ctrl-b d`).
-- Logs: `journalctl --user -u prts-bot -f`, `logs/narrator.log`.
-- `linux/restart-bot.sh` restarts only the bot; `linux/restart-narrator.sh` saves the chat
-  to `logs/` and starts a fresh narrator session.
-- Re-run `linux/install.sh` after moving the folder or changing `PRTS_MODULES`.
+<details>
+<summary><b>Where things are in <code>src/</code></b></summary>
 
-### Backups
+| Path | Role |
+|---|---|
+| `src/bot.ts` | The Discord connection: access control, slash commands, module loading, the bridge for Claude Code, and routing of AI turns. Keeps running when Claude restarts. |
+| `src/server.ts` | MCP server Claude Code loads (from `.mcp.json`). Relays Discord events to Claude and its `reply`/`react`/`edit_message`/`fetch_messages`/`download_attachment` calls back to the bot. Connects only when `PRTS_LAUNCHER=1`. |
+| `src/ai/` | Backend settings (`config.ts`), the Anthropic and OpenAI-compatible clients (`providers.ts`), history and turn handling for API models (`turns.ts`), the `/prts` prompt (`chat.ts`), web search (`websearch.ts`). |
+| `src/modules.ts` | The module interface and loader. |
+| `src/ark.ts`, `ark/`, `arkplus.ts`, `plus/` | Arknights commands (game data from the ArknightsAssets GitHub mirror, community sheets, wiki, story reader). `ark.ts` and `arkplus.ts` route them; `ark/` and `plus/` have one file per command plus the shared game data and sheets. |
+| `src/equip.ts`, `enemy.ts` | Parsing of module effects and enemy handbook data from the game tables. |
+| `src/clearance.ts`, `clearance-command.ts` | Security clearance levels, cooldowns and `/clearance`. |
+| `src/archive.ts`, `archive-term.ts` | Real-time logging: "Log to PRTS", `/log` and `/archive`. |
+| `src/codename-command.ts`, `names.ts`, `style.ts` | `/preferences`: codenames and the terminal look. |
+| `src/theme.ts`, `pages.ts`, `common.ts` | The shared PRTS look (colours, header, footer), page buttons for long replies, and shared URLs and helpers. |
+| `src/visits.ts` | Visit times for PRTS-style greetings in `/prts`. |
+| `src/music.ts`, `music/`, `lyrics.ts`, `voice.ts` | Music player, lyrics lookup, voice lines. |
+| `src/env.ts`, `paths.ts` | Settings loading and shared folder locations. |
 
-`prts-backup.timer` runs `linux/backup.sh` every night at 03:30 (or at the next login if the PC
-was off). It saves what isn't in git: `.env`, `cache/` (reminders, music history, saved links,
-roleplay players, announce channels) and the Discord state folder (token, `access.json`,
-`bridge.key`), plus PRTS Control's service list. Game data caches and Discord attachments are
-left out because they download again.
-
-- Backups go to `~/PRTS-backups/bot/` and the newest 7 are kept. They contain your token, so the
-  folder is mode 700 and each file 600; keep them off shared or synced drives. Settings in `.env`:
-  `PRTS_BACKUP_DIR`, `PRTS_BACKUP_KEEP`, `PRTS_BACKUP_EXTRA` (more paths) and
-  `PRTS_BACKUP_GPG_RECIPIENT` (encrypt every backup to one of your gpg keys).
-- Back up now: `systemctl --user start prts-backup.service` (or **Back up now** in PRTS Control,
-  which also shows the last result). List: `linux/backup.sh --list`.
-- Restore: stop the bot, extract over the same paths, start it again:
-
-  ```bash
-  systemctl --user stop prts-bot.service
-  tar --zstd -xpf ~/PRTS-backups/bot/prts-bot-<date>.tar.zst -C /
-  systemctl --user start prts-bot.service
-  ```
-
-  For an encrypted one: `gpg -d <file>.tar.zst.gpg | tar --zstd -xpf - -C /`.
-
-## Running on Windows
-
-> The Windows scripts were adapted for this release but have not been tested on Windows yet.
-> Reports and fixes are welcome.
-
-- `windows\start-bot.bat` runs the bot in a restart loop (log in `logs\bot.log`). That's all an
-  API-only setup needs.
-- `windows\start-narrator.bat` (for `claude-code`) starts the bot hidden in the background,
-  then the Claude Code narrator in its window.
-- `windows\stop-bot.bat`, `windows\stop-narrator.bat` stop them. `stop-bot.bat` asks the bot to
-  shut down cleanly first, so another device can take over at once.
-- `windows\takeover-bot.bat` starts PRTS here even if another device runs it (that one hands over).
-- PRTS Control for Windows (tray app): see [modules/control](modules/control/README.md#windows).
-- `powershell -File windows\register-tasks.ps1` registers the narrator watchdog (every 5 min)
-  and a fresh narrator session at 05:00.
-- After every narrator start (including the watchdog and the 05:00 restart), confirm Claude
-  Code's "Loading development channels" prompt in the narrator window.
-
-## One copy at a time
-
-Two copies logged in with the same token would both answer every command (double replies,
-buttons that stop working). So PRTS keeps a pinned **Terminal Registry** message in the bot
-owner's DMs: "PRTS is running on *device name*", updated every minute. You can install PRTS on
-as many devices as you like (a desktop, a laptop, a server); only one runs at a time.
-
-- **Start it on a second device** while another runs it, and the new copy does not connect.
-  It posts a card in the same DM: "PRTS is running on **A**, and **B** is starting it too",
-  with **Run on B** and **Keep on A**. Only the bot owner can press them. Run on B makes A
-  hand over and stop; Keep on A makes B give up. No answer in 10 minutes = B gives up.
-- **Switch without asking**: `windows\takeover-bot.bat`, `linux/takeover.sh`,
-  `bun src/bot.ts --takeover`, or PRTS Control's **Take over**. The running device hands over
-  at its next check-in (within a minute).
-- **A device that stopped** (clean stop, crash, power cut, no network) frees the registry: at
-  once after a clean stop, after 3 minutes without check-ins otherwise.
-- A copy that gives up or hands over exits with **code 4**, and the launchers (systemd,
-  `start-bot.bat`) do not restart it.
-- `PRTS_DUPLICATE=ask` (default) / `takeover` / `refuse`, `PRTS_INSTANCE_NAME` (the device
-  name shown, default the computer name), `PRTS_INSTANCE_CHANNEL` (keep the registry in a
-  channel instead of DMs), `PRTS_OWNER_ID` (another user who may press the buttons). See
-  `.env.example`.
-- Older PRTS versions don't check in. If one still runs somewhere, two copies answer the same
-  command and PRTS DMs you "Unregistered terminal detected".
-
-## Clean-up
-
-PRTS doesn't let files pile up. Choose the times in PRTS Control's **Clean-up** row: two
-dropdowns for the usual choices, and **Custom...** to type any value. They are saved in
-`cache/cleanup.json`, and the bot reads them again at every run, so nothing needs a restart. A
-setting in `.env` wins over PRTS Control. 0 turns a rule off.
-
-| What | Default | `.env` setting |
-|---|---|---|
-| Attachments (pictures, GIFs, files people send, in `inbox/`) are deleted this long after the reply in that chat, Claude or local model | 10 minutes | `PRTS_INBOX_AFTER_REPLY_MINUTES` |
-| ...and at the latest after this, answered or not (0 = keep all, also no deleting after the reply) | 1 hour | `PRTS_INBOX_KEEP_MINUTES` |
-| Saved narrator chats in `logs/chat-logs/` (they hold the Discord messages) are deleted after | 90 days | `PRTS_CHAT_LOGS_KEEP_DAYS` |
-| A `logs/*.log` over this size is cut to its newest part | 5 MB | `PRTS_LOG_MAX_MB` |
-| The clean-up runs every | 10 minutes | `PRTS_CLEANUP_EVERY_MINUTES` |
-
-Your story logs are never deleted. On Windows, `bot.log` and `llama.log` (held open while they
-run) become `bot.old.log` / `llama.old.log` at the next restart once they pass 10 MB.
+</details>
 
 ## Troubleshooting
 
@@ -424,8 +529,7 @@ run) become `bot.old.log` / `llama.old.log` at the next restart once they pass 1
   device. Answer the card in your Discord DMs, stop it there, or use takeover (see
   [One copy at a time](#one-copy-at-a-time)).
 - **Plain messages in a server channel are ignored**: the channel needs a `groups` entry in
-  `access.json` (and an @mention, unless `requireMention` is false), or must be owned by a
-  module (like a roleplay channel).
+  `access.json` (and an @mention, unless `requireMention` is false), or must be owned by a module.
 - **The local model doesn't see images, or llama-server crashes on one**: the model needs its
   vision projector (`llama-server -hf` downloads it when the repo has one; `/props` then shows
   `"vision": true`). On a small GPU it may not fit next to the model: lower the context
@@ -440,6 +544,10 @@ run) become `bot.old.log` / `llama.old.log` at the next restart once they pass 1
 - **Slash commands don't show up**: Discord can take a while after the first registration;
   restart the Discord client.
 
+More in the [Troubleshooting](https://github.com/Miuawa/prts-discord-bot/wiki/Troubleshooting)
+and [FAQ](https://github.com/Miuawa/prts-discord-bot/wiki/FAQ) wiki pages. Still stuck?
+[Open an issue](https://github.com/Miuawa/prts-discord-bot/issues/new/choose).
+
 ## Development
 
 ```bash
@@ -453,11 +561,12 @@ wiki and Myrtle) and compares their replies with the saved ones, listing every r
 changed with a short diff. After an intended change, `bun run replies --update` saves the new
 baseline. `bun run replies operator` runs only the cases whose name contains "operator".
 
-See [CONTRIBUTING.md](CONTRIBUTING.md).
+Contributions are welcome: see [CONTRIBUTING.md](CONTRIBUTING.md) and the
+[CHANGELOG](CHANGELOG.md).
 
 ## Security
 
-- Never commit `.env`, `access.json`, `bridge.key`, `logs/`, `cache/` or your `roleplay-kit/`.
+- Never commit `.env`, `access.json`, `bridge.key`, `logs/` or `cache/`.
   `.gitignore` covers them; check `git status` before you push.
 - Keep the token and API keys outside the repo (`~/.claude/channels/discord/.env`). The bot
   refuses to upload files from the state folder or the repo `.env` through `reply`.
@@ -471,15 +580,18 @@ See [CONTRIBUTING.md](CONTRIBUTING.md).
 - `/music` plays only public links: addresses on the local machine or network are refused.
 - In Docker the bot runs non-root on a read-only filesystem with no secrets in the image; see
   [docs/docker.md](docs/docker.md#security).
-- Found a vulnerability? See [SECURITY.md](SECURITY.md).
 - Discord messages reach the AI as untrusted input. The narrator is told never to change
   access, files or settings because a message asked; keep Claude Code's permission prompts on.
+- Found a vulnerability? See [SECURITY.md](SECURITY.md).
 
 ## Support
 
-PRTS is free and stays free. If it's useful to you and you'd like to say thanks, you can
-[buy me a coffee on Ko-fi](https://ko-fi.com/miuawa). Tips support my time on the code only;
-nothing in the bot is paid or locked.
+PRTS is free and stays free. If it's useful to you and you'd like to say thanks, tips on Ko-fi
+are very welcome. They support my time on the code only; nothing in the bot is paid or locked.
+
+[![ko-fi](https://ko-fi.com/img/githubbutton_sm.svg)](https://ko-fi.com/D2X02BBLPY)
+
+A star on GitHub, a bug report or a kind word helps too.
 
 ## Credits
 
@@ -496,9 +608,10 @@ repo: the bot fetches from them at runtime or links to them. Thank you to all of
 
 - [Timo's Arknights story reader](https://arknights.timo.beer): story pages and voice lines
   (`/story` and voice lines).
-- [Arknights Terra Wiki](https://arknights.wiki.gg): `/wiki` search and character lookups.
+- [Arknights Terra Wiki](https://arknights.wiki.gg): `/wiki` search, character lookups and
+  banner art for `/events announce`.
 - [ArknightsAssets/ArknightsGamedata](https://github.com/ArknightsAssets/ArknightsGamedata):
-  English game data tables (operators, modules, factions, recruitment).
+  English game data tables (operators, modules, factions, recruitment, stages, enemies, events).
 - [yuanyan3060/ArknightsGameResource](https://github.com/yuanyan3060/ArknightsGameResource):
   operator avatars.
 - [Myrtle](https://myrtle.moe): player profiles for `/myrtle`, and operator art through its
@@ -523,6 +636,10 @@ repo: the bot fetches from them at runtime or links to them. Thank you to all of
 - Lyrics: [LRCLib](https://lrclib.net), [Genius](https://genius.com),
   [Musixmatch](https://www.musixmatch.com) and YouTube Music.
 
+**Web search for local models**
+
+- [Exa](https://exa.ai)'s free hosted search, used when `PRTS_WEB_SEARCH=on`.
+
 **Software**
 
 - Anthropic's [Claude Code](https://code.claude.com) and its Discord channel plugin, which
@@ -533,6 +650,7 @@ repo: the bot fetches from them at runtime or links to them. Thank you to all of
   [Zod](https://zod.dev), opusscript and `@snazzah/davey`, run on [Bun](https://bun.sh).
 - Local models: any OpenAI-compatible server, such as
   [llama.cpp](https://github.com/ggml-org/llama.cpp)'s `llama-server`.
+- Formatting by [Biome](https://biomejs.dev).
 
 Optional extras you add yourself, such as the PRTS Control logo
 ([modules/control](modules/control/README.md#logo)), stay under their owners' rights.
