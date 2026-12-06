@@ -30,7 +30,7 @@ import { cmdFarm } from './ark/farm.ts'
 import { HELP, cmdHelp, helpDetail, helpGroups, helpMenu, helpPage, linksEmbed } from './ark/help.ts'
 import { embed } from './ark/helpers.ts'
 import { cmdMyrtle } from './ark/myrtle.ts'
-import { cmdOperator, moduleView, operatorCard } from './ark/operator.ts'
+import { cmdOperator, moduleView, operatorCard, skillView } from './ark/operator.ts'
 import { cmdRecruit } from './ark/recruit.ts'
 import { cmdChoose, cmdCoin, cmdRoll } from './ark/roll.ts'
 import { type Outfit, cmdSkin, getOutfits, outfitEmbed, outfitListEmbed, skinButtons } from './ark/skin.ts'
@@ -89,7 +89,7 @@ export async function handleArkButton(i: ButtonInteraction): Promise<void> {
     await i.update(stampEmbeds(helpPage(Number(hp[1])), SECTION.help) as any)
     return
   }
-  const m = /^ark:(mod|modpc|modv|skin|base|op):(.+)$/.exec(i.customId)
+  const m = /^ark:(mod|modpc|modv|skl|skin|base|op):(.+)$/.exec(i.customId)
   ensureData()
   const o = m && opIndex()?.byId.get(m[2].split(':')[0])
   if (!m || !o) {
@@ -97,11 +97,17 @@ export async function handleArkButton(i: ButtonInteraction): Promise<void> {
     return
   }
   const eph = MessageFlags.Ephemeral
-  brand(i, { mod: SECTION.operator, modpc: SECTION.operator, modv: SECTION.operator, op: SECTION.operator, skin: SECTION.skin, base: SECTION.base }[m[1]])
+  brand(i, { mod: SECTION.operator, modpc: SECTION.operator, modv: SECTION.operator, skl: SECTION.operator, op: SECTION.operator, skin: SECTION.skin, base: SECTION.base }[m[1]])
   if (m[1] === 'mod' || m[1] === 'modpc' || m[1] === 'modv') {
     const [, idx, tab] = /^[^:]+(?::(\d+):(\w+))?(?::tab)?$/.exec(m[2].replace(/^[^:]+/, 'x')) ?? []
     const view = moduleView(o, Number(idx ?? 0), tab ?? (m[1] === 'modpc' ? 'review' : 'fx'))
     if (m[1] === 'modv' && i.message?.flags?.has(MessageFlags.Ephemeral)) await i.update(view)
+    else await i.reply({ ...view, flags: eph })
+  } else if (m[1] === 'skl') {
+    const [, idx, lvl] = m[2].split(':')
+    const view = skillView(o, Number(idx ?? 0), lvl == null ? undefined : Number(lvl))
+    // Switching skill or level inside the private reply edits it in place.
+    if (idx != null && i.message?.flags?.has(MessageFlags.Ephemeral)) await i.update(view)
     else await i.reply({ ...view, flags: eph })
   } else if (m[1] === 'op') {
     await i.reply({ ...operatorCard(o), flags: eph })

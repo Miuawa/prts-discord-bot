@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### Added
+- `/operator` has a **Skills** button: one skill per page with its icon, how it activates and
+  recovers SP, SP cost and initial SP, duration and the effect, with buttons for Lv7 and
+  Masteries 1 to 3 (Amiya's Guard and Medic form skills included). The card lists the skills too.
+
 ### For developers
 - Release notes come from this file: pushing a `v*` tag creates the GitHub release from the
   version's section, and the run's summary has a short plain-text Ko-fi post

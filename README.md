@@ -37,7 +37,7 @@ recruitment, music and more, plus a PRTS you can talk to, answered by the AI of 
 ## Features
 
 - **Arknights tools, no AI needed.** Every answer is a compact PRTS card with buttons for the
-  details: an operator card opens its modules, outfits, base skills and materials, and long
+  details: an operator card opens its skills, modules, outfits, base skills and materials, and long
   lists get page buttons. Names autocomplete as you type.
 - **Talk to PRTS.** `/prts` and the "Ask PRTS" message command go to the AI you pick: a
   [Claude Code](https://code.claude.com) session on your PC (with a Claude Pro/Max plan), the
@@ -89,7 +89,7 @@ option and example.
 
 | Command | What it does |
 |---|---|
-| `/operator` | Operator card: class, faction, tier, modules, outfits, base skills, materials, links |
+| `/operator` | Operator card: class, faction, tier, skills, modules, outfits, base skills, materials, links |
 | `/skin` | Operator outfits: art, artist, how to get, animated/chibi |
 | `/tier` | AK Tier List by tier, class or operator |
 | `/farm` | Best stages to farm a material |

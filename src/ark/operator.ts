@@ -1,8 +1,8 @@
-import { avatarUrl, clip, ephFlag, wikiUrl } from '../common.ts'
+import { avatarUrl, clip, ephFlag, skillIconUrl, wikiUrl } from '../common.ts'
 import { EmbedBuilder, ActionRowBuilder, ButtonBuilder, ButtonStyle, type ChatInputCommandInteraction } from 'discord.js'
 import { FOOTER } from '../theme.ts'
 import { statLine, gradeWord, recLevel } from '../equip.ts'
-import { type Op, type OpModule, data, ensureData, findOps, normName, opIndex } from './data.ts'
+import { type Op, type OpModule, type OpSkill, data, ensureData, findOps, normName, opIndex } from './data.ts'
 import { MYRTLE, TIMO, embed, notReady, stars } from './helpers.ts'
 import { type Sheets, loadSheets, sheetDate } from './sheets.ts'
 import { storyAppearances } from './story.ts'
@@ -58,6 +58,11 @@ export function operatorCard(o: Op): { embeds: EmbedBuilder[]; components: Actio
       .filter(Boolean)
       .join('\n'),
   })
+  if (o.skills?.length)
+    e.addFields({
+      name: 'Skills',
+      value: clip(o.skills.map((k, n) => `**${skillLabel(o, n)}** ${k.name} · ${k.act}${k.form ? ` *(${k.form})*` : ''}`).join('\n'), 1024),
+    })
   const rated = sh?.modules.get(normName(o.name)) ?? []
   if (o.modules.length)
     e.addFields({
@@ -75,6 +80,7 @@ export function operatorCard(o: Op): { embeds: EmbedBuilder[]; components: Actio
   e.setFooter({ text: `${FOOTER} · Press a button below for details · Tier and module ratings are fan-made` })
   const components = [
     new ActionRowBuilder<ButtonBuilder>().addComponents(
+      ...(o.skills?.length ? [new ButtonBuilder().setCustomId(`ark:skl:${o.id}`).setStyle(ButtonStyle.Primary).setLabel('Skills')] : []),
       ...(o.modules.length ? [new ButtonBuilder().setCustomId(`ark:mod:${o.id}`).setStyle(ButtonStyle.Primary).setLabel('Modules')] : []),
       new ButtonBuilder().setCustomId(`ark:skin:${o.id}`).setStyle(ButtonStyle.Secondary).setLabel('Outfits'),
       new ButtonBuilder().setCustomId(`ark:base:${o.id}`).setStyle(ButtonStyle.Secondary).setLabel('Base skills'),
@@ -181,6 +187,70 @@ export function moduleView(o: Op, idx: number, tab: string): { embeds: EmbedBuil
     ),
   ]
   return { embeds: [e], components: mods.length > 1 ? rows : rows.slice(1) }
+}
+
+// ───────────────────────── skills ─────────────────────────
+
+/** "S2", or "Guard S1" for a form skill (numbered within its form). */
+export function skillLabel(o: Op, n: number): string {
+  const list = o.skills ?? []
+  const k = list[n]
+  const same = list.filter(x => x.form === k?.form)
+  return `${k?.form ? k.form.replace(/ form$/, '') + ' ' : ''}S${same.indexOf(k) + 1}`
+}
+
+/** The level to show first: M3 when the skill has masteries, else its highest level. */
+const topLevel = (k: OpSkill) => k.levels.length - 1
+
+/** One skill per page (`ark:skl:<operator id>:<skill index>:<level index>`), buttons to switch skill and level. */
+export function skillView(o: Op, idx: number, lvl?: number): { embeds: EmbedBuilder[]; components: ActionRowBuilder<ButtonBuilder>[] } {
+  const list = o.skills ?? []
+  const at = Math.min(Math.max(idx, 0), list.length - 1)
+  const k = list[at]
+  const e = embed(k ? `${skillLabel(o, at)} · ${k.name}` : `Skills: ${o.name}`).setURL(`${wikiUrl(o.name)}#Skills`)
+  if (!k) return { embeds: [e.setThumbnail(avatarUrl(o.id)).setDescription('No combat skills on record.')], components: [] }
+  const li = lvl == null || Number.isNaN(lvl) ? topLevel(k) : Math.min(Math.max(lvl, 0), k.levels.length - 1)
+  const L = k.levels[li]
+  e.setThumbnail(skillIconUrl(k.icon))
+  e.setDescription(`**${o.name}** · skill ${at + 1} of ${list.length}${k.form ? ` · ${k.form}` : ''} · unlocks at ${k.unlock}`)
+  const passive = k.act === 'Passive'
+  e.addFields({ name: 'Activation', value: passive ? 'Passive' : `${k.act} · ${k.sp || 'no SP'}`, inline: true })
+  if (!passive) e.addFields({ name: `SP (${L.lv})`, value: `**${L.sp}** cost · starts with **${L.init}**`, inline: true })
+  const dur = k.ammo ? 'Until its ammo runs out' : L.dur ? `${L.dur} s` : ''
+  if (dur) e.addFields({ name: 'Duration', value: dur, inline: true })
+  e.addFields({
+    name: `Effect at ${L.lv === 'Lv7' ? 'level 7' : L.lv.startsWith('M') ? `Mastery ${L.lv.slice(1)}` : L.lv.replace('Lv', 'level ')}`,
+    value: clip(L.text || 'No description in the game data.', 1024),
+  })
+  e.setFooter({ text: `${FOOTER} · EN game data · Press a level to compare` })
+  const rows: ActionRowBuilder<ButtonBuilder>[] = []
+  // Skill buttons, five per row (Amiya has seven skills across her forms).
+  for (let s = 0; s < list.length && rows.length < 2; s += 5)
+    rows.push(
+      new ActionRowBuilder<ButtonBuilder>().addComponents(
+        list.slice(s, s + 5).map((_, n) =>
+          new ButtonBuilder()
+            .setCustomId(`ark:skl:${o.id}:${s + n}`)
+            .setLabel(skillLabel(o, s + n))
+            .setStyle(s + n === at ? ButtonStyle.Primary : ButtonStyle.Secondary)
+            .setDisabled(s + n === at),
+        ),
+      ),
+    )
+  if (list.length < 2) rows.length = 0
+  if (k.levels.length > 1)
+    rows.push(
+      new ActionRowBuilder<ButtonBuilder>().addComponents(
+        k.levels.map((x, n) =>
+          new ButtonBuilder()
+            .setCustomId(`ark:skl:${o.id}:${at}:${n}`)
+            .setLabel(x.lv)
+            .setStyle(n === li ? ButtonStyle.Primary : ButtonStyle.Secondary)
+            .setDisabled(n === li),
+        ),
+      ),
+    )
+  return { embeds: [e], components: rows }
 }
 
 /** Buttons under /operator (`ark:<what>:<operator id>`): details, shown privately to whoever presses. */

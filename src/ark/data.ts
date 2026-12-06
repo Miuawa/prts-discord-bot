@@ -2,7 +2,8 @@ import { GAMEDATA, UA } from '../common.ts'
 import { readFileSync, writeFileSync, mkdirSync, existsSync } from 'fs'
 import { join } from 'path'
 import { CACHE_DIR } from '../paths.ts'
-import { type ModuleEffect, fillTemplate, parseModule } from '../equip.ts'
+import { type ModuleEffect, type OpSkill, fillTemplate, parseModule, parseSkill } from '../equip.ts'
+export type { OpSkill, SkillLevel } from '../equip.ts'
 import { TIMO, log } from './helpers.ts'
 
 const CACHE_FILE = join(CACHE_DIR, 'arkdata.json')
@@ -45,10 +46,12 @@ export type Op = {
   alts?: string[]
   /** Class forms the operator can switch between (Amiya: Caster, Guard, Medic). */
   forms?: string[]
+  /** Combat skills (character_table skills + skill_table), form skills after the base ones. */
+  skills?: OpSkill[]
 }
 /** A module from uniequip_table, with its effects from battle_equip_table when known. */
 export type OpModule = { name: string; type: string; id?: string; unlock?: string; form?: string; fx?: ModuleEffect }
-const DATA_VERSION = 8
+const DATA_VERSION = 9
 type ArkData = {
   version: number
   builtAt: number
@@ -85,7 +88,7 @@ export const normName = (s: string) =>
 
 async function buildData(): Promise<void> {
   log('building game data cache...')
-  const [chars, equip, battleEquip, patch, meta, teams, gacha, routes, building] = await Promise.all([
+  const [chars, equip, battleEquip, patch, meta, teams, gacha, routes, building, skillTable] = await Promise.all([
     getJson(GAMEDATA + 'character_table.json'),
     getJson(GAMEDATA + 'uniequip_table.json'),
     getJson(GAMEDATA + 'battle_equip_table.json').catch(e => (log(`battle_equip_table: ${e}`), {})),
@@ -95,6 +98,7 @@ async function buildData(): Promise<void> {
     getJson(GAMEDATA + 'gacha_table.json'),
     getJson(TIMO + '/json/routes.json').catch(() => ({ groups: {}, ops: {} })),
     getJson(GAMEDATA + 'building_data.json').catch(() => ({ chars: {}, buffs: {} })),
+    getJson(GAMEDATA + 'skill_table.json').catch(e => (log(`skill_table: ${e}`), {})),
   ])
   const ROOM: Record<string, string> = {
     CONTROL: 'Control Center',
@@ -156,6 +160,8 @@ async function buildData(): Promise<void> {
     const text = last?.overrideDescripton || c.description
     return text ? fillTemplate(text, last?.blackboard) : undefined
   }
+  const skillsOf = (c: any, form?: string): OpSkill[] =>
+    (Array.isArray(c?.skills) ? c.skills : []).map((k: any) => parseSkill(skillTable[k?.skillId], k, form)).filter((x: OpSkill | null): x is OpSkill => !!x)
   const ops: Op[] = []
   for (const [id, c] of Object.entries<any>(chars)) {
     if (!id.startsWith('char_') || c.isNotObtainable || !CLASS[c.profession]) continue
@@ -186,6 +192,12 @@ async function buildData(): Promise<void> {
       obtain: stripRich(c.itemObtainApproach ?? '') || undefined,
       alts: altsOf[id] ?? [],
       forms: (patch.infos?.[id]?.tmplIds ?? []).map((t: string) => CLASS[(patch.patchChars?.[t] ?? chars[t])?.profession]).filter(Boolean),
+      skills: [
+        ...skillsOf(c),
+        ...(patch.infos?.[id]?.tmplIds ?? [])
+          .filter((t: string) => t !== id && patch.patchChars?.[t])
+          .flatMap((t: string) => skillsOf(patch.patchChars[t], `${CLASS[patch.patchChars[t].profession] ?? 'other'} form`)),
+      ],
     })
   }
   data = {

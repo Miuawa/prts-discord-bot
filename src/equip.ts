@@ -121,3 +121,76 @@ export function recLevel(lv?: string): string {
   if (n === 3) return 'worth taking to stage 3'
   return m[2] ? `stage ${n} is the key step, higher stages are a smaller extra` : `stage ${n} is enough`
 }
+
+// ───────────────────────── combat skills ─────────────────────────
+
+/** One combat skill level: Lv7, M1-M3 (or the highest level for skills without masteries). */
+export type SkillLevel = { lv: string; sp: number; init: number; dur: number; text: string }
+export type OpSkill = {
+  id: string
+  /** Icon file id (skill_table iconId, else the skill id). */
+  icon: string
+  name: string
+  unlock: string
+  /** Manual Trigger, Auto Trigger or Passive. */
+  act: string
+  /** Auto Recovery, Offensive Recovery or Defensive Recovery ('' for passives). */
+  sp: string
+  ammo?: boolean
+  form?: string
+  levels: SkillLevel[]
+}
+
+const ACT: Record<string, string> = { MANUAL: 'Manual Trigger', AUTO: 'Auto Trigger', PASSIVE: 'Passive' }
+const RECOVERY: Record<string, string> = {
+  INCREASE_WITH_TIME: 'Auto Recovery',
+  INCREASE_WHEN_ATTACK: 'Offensive Recovery',
+  INCREASE_WHEN_TAKEN_DAMAGE: 'Defensive Recovery',
+  '1': 'Auto Recovery',
+  '2': 'Offensive Recovery',
+  '4': 'Defensive Recovery',
+}
+
+/** A skill description with its numbers filled in. Remarks (`<@ba.rem>`) become italic lines. */
+export function skillText(desc: string, board: Board): string {
+  return String(desc ?? '')
+    .split(/\\n|\n/)
+    .map(line => {
+      const rem = /^\s*<@ba\.rem>/.test(line)
+      const t = fillTemplate(line, board)
+      return t && rem ? `*${t}*` : t
+    })
+    .filter(Boolean)
+    .join('\n')
+}
+
+/**
+ * Reads one skill from skill_table.json, with its character_table entry (unlock condition).
+ * Keeps Lv7 and the three masteries, or only the highest level when the skill has fewer than 7.
+ */
+export function parseSkill(raw: any, entry: any, form?: string): OpSkill | null {
+  const all: any[] = Array.isArray(raw?.levels) ? raw.levels : []
+  if (!all.length || !raw.skillId) return null
+  const pick = all.length >= 7 ? all.slice(6).map((l, k) => [k ? `M${k}` : 'Lv7', l] as const) : [[`Lv${all.length}`, all[all.length - 1]] as const]
+  const top = all[all.length - 1]
+  const passive = top.skillType === 'PASSIVE'
+  const ph = /PHASE_(\d)/.exec(entry?.unlockCond?.phase ?? '')?.[1] ?? '0'
+  const lv = entry?.unlockCond?.level > 1 ? `, Lv. ${entry.unlockCond.level}` : ''
+  return {
+    id: raw.skillId,
+    icon: raw.iconId || raw.skillId,
+    name: top.name,
+    unlock: `Elite ${ph}${lv}`,
+    act: ACT[top.skillType] ?? top.skillType,
+    sp: passive ? '' : (RECOVERY[String(top.spData?.spType)] ?? ''),
+    ammo: top.durationType === 'AMMO' || undefined,
+    form,
+    levels: pick.map(([name, l]) => ({
+      lv: name,
+      sp: l.spData?.spCost ?? 0,
+      init: l.spData?.initSp ?? 0,
+      dur: l.duration > 0 ? +l.duration.toFixed(1) : 0,
+      text: skillText(l.description, l.blackboard),
+    })),
+  }
+}
