@@ -1,3 +1,4 @@
+import { classEmo, starsOf } from '../art.ts'
 import { avatarUrl, clip, ephFlag } from '../common.ts'
 import { EmbedBuilder, MessageFlags, type ChatInputCommandInteraction } from 'discord.js'
 import { FOOTER } from '../theme.ts'
@@ -38,7 +39,7 @@ export function baseOpEmbed(o: Op): EmbedBuilder {
   const footer = `${FOOTER} · RIIC base skill guide (fan-made, live from Google Sheets) · checked ${sheetDate('riic-base-skills.txt')}`
   const e = embed(`Base skills: ${o.name}`).setURL(RIIC_URL).setThumbnail(avatarUrl(o.id)).setFooter({ text: footer })
   const rooms = [...new Set((o.base ?? []).map(b => b.room))]
-  e.setDescription(o.base?.length ? `${'★'.repeat(o.rarity)} · ${o.cls}\nWorks best in: **${rooms.join(', ')}**` : 'No base skills found in game data.')
+  e.setDescription(o.base?.length ? `${starsOf(o.rarity)} · ${classEmo(o.cls)}${o.cls}\nWorks best in: **${rooms.join(', ')}**` : 'No base skills found in game data.')
   for (const b of (o.base ?? []).slice(0, 6)) e.addFields({ name: `${b.name} · ${b.room} · unlocks at ${b.unlock.replace(/^E(\d)/, 'Elite $1')}`, value: clip(b.desc, 1024) })
   const note = sh?.notes.get(normName(o.name))
   if (note) e.addFields({ name: `Guide notes (${riic(note.facilities)})`, value: clip(riic(note.text).replace(/ - /g, '\n- '), 1024) })

@@ -5,6 +5,12 @@ import { ARK_COMMANDS } from './definitions.ts'
 import { MYRTLE, TIMO, embed } from './helpers.ts'
 import { RIIC_URL } from './sheets.ts'
 
+import { existsSync } from 'fs'
+import { join } from 'path'
+import { firstTime } from '../visits.ts'
+
+const SPLASH = join(import.meta.dir, '..', '..', 'assets', 'splash.png')
+
 // ───────────────────────── /links /help ─────────────────────────
 
 export function linksEmbed(): EmbedBuilder {
@@ -47,7 +53,7 @@ export const HELP: HelpEntry[] = [
     short: 'Operator card: class, faction, tier, modules, art, links',
     usage: '/operator name:<operator>',
     detail:
-      'Shows a compact card like the wiki infobox: rarity, class, branch, position, faction, trait, summons, tags, how to get them, tier (AK Tier List), alternate versions, their skills, their modules with a rating, and E2 art. Buttons open the details privately: **Skills** (one skill per page with its icon: activation, SP recovery, SP cost and initial SP, duration and the effect, with buttons for Lv7 and Masteries 1 to 3), **Modules** (one module per page with buttons to switch: what it does in plain words, its stats and the DragonGJY verdict, plus a Community review tab with pros and cons), **Outfits** (like /skin) and **Base skills** (like /base), plus links to the wiki, Myrtle, story records and voice lines. Names autocomplete as you type. For non-operators (NPCs) it shows a wiki summary and their story appearances.',
+      'Shows a compact card like the wiki infobox: rarity, class, branch, position, faction, trait, summons, tags, how to get them, tier (AK Tier List), alternate versions, their skills, with the class icon, rarity stars and the faction emblem, their modules with a rating, and E2 art. Buttons open the details privately: **Skills** (one skill per page with its icon: activation, SP recovery, SP cost and initial SP, duration and the effect, with buttons for Lv7 and Masteries 1 to 3), **Modules** (one module per page with buttons to switch: what it does in plain words, its stats and the DragonGJY verdict, plus a Community review tab with pros and cons), **Outfits** (like /skin) and **Base skills** (like /base), plus links to the wiki, Myrtle, story records and voice lines. Names autocomplete as you type. For non-operators (NPCs) it shows a wiki summary and their story appearances.',
     examples: ['/operator name: Texas', '/operator name: Wang'],
   },
   {
@@ -184,7 +190,8 @@ export const HELP: HelpEntry[] = [
     group: 'Utilities',
     short: 'This guide',
     usage: '/help [command:<name>]',
-    detail: "With no option: the list of all commands, with a menu to open any command's details. With a command: details and examples.",
+    detail:
+      "With no option: the list of all commands, with a menu to open any command's details. With a command: details and examples. The first time you open it, PRTS greets you with its welcome screen.",
     examples: ['/help', '/help command: recruit'],
   },
 ]
@@ -298,5 +305,13 @@ export async function cmdHelp(i: ChatInputCommandInteraction, eph: boolean) {
     const h = HELP.find(x => x.cmd === which)
     if (h) return i.reply({ embeds: [helpDetail(h)], flags: ephFlag(eph) })
   }
-  return i.reply({ ...helpPage(0), flags: ephFlag(eph) })
+  const view = helpPage(0)
+  // The first /help a person opens starts with the PRTS welcome splash.
+  if (firstTime('help', i.user.id) && existsSync(SPLASH)) {
+    view.embeds[0]
+      .setDescription(`Identity verification complete. Welcome to the Primitive Rhodes Island Terminal Service.\n\n${view.embeds[0].data.description ?? ''}`)
+      .setImage('attachment://prts-welcome.png')
+    return i.reply({ ...view, files: [{ attachment: SPLASH, name: 'prts-welcome.png' }], flags: ephFlag(eph) })
+  }
+  return i.reply({ ...view, flags: ephFlag(eph) })
 }

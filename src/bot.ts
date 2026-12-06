@@ -56,6 +56,8 @@ import { ephFlag } from './common.ts'
 import { visit } from './visits.ts'
 import { handlePageButton } from './pages.ts'
 import { ARK_COMMANDS, ARK_COMMAND_NAMES, handleArk, handleArkAutocomplete, handleArkButton, handleArkSelect, registerHelp, startStoryRefresh } from './ark.ts'
+import { PRTS_LOGO, emblemFiles, prefetchWikiImages, syncEmoji, registerItemEmoji } from './art.ts'
+import * as arkPlusData from './plus/data.ts'
 import { ARKPLUS_COMMANDS, ARKPLUS_NAMES, handleArkPlus, handleArkPlusAutocomplete, handleArkPlusButton, scheduleBrief, startAnnouncements, startReminders } from './arkplus.ts'
 import { readAiConfig, aiAvailable, apiBackendFor, describeBackend, type AiConfig, type ApiBackend } from './ai/config.ts'
 import { handleApiTurn, recordUser, recordAssistant, type TurnHooks } from './ai/turns.ts'
@@ -316,15 +318,20 @@ const SLOW_API_TEXT =
   'The language model is still working on it (images and long scenes take longer on a local model). ' +
   'If an answer arrives, it will replace this notice. I apologize for the inconvenience.'
 
+/** The placeholder shown while PRTS works on an answer: the logo and one canon-style status line. */
+function loadingCard(): EmbedBuilder {
+  return new EmbedBuilder().setColor(COLOR.info).setAuthor({ name: 'PRTS · Processing', iconURL: PRTS_LOGO }).setDescription('Request received. Accessing records......')
+}
+
 function pruneSlashChats(): void {
   const now = Date.now()
   for (const [id, s] of slashChats) {
     if (!s.answered && !s.noticed && now >= s.expiresAt - SLASH_TTL_MS + 30_000 + SLOW_NOTICE_MS) {
       s.noticed = true
-      void s.interaction.editReply({ content: s.api ? SLOW_API_TEXT : SLOW_TEXT }).catch(() => {})
+      void s.interaction.editReply({ content: s.api ? SLOW_API_TEXT : SLOW_TEXT, embeds: [] }).catch(() => {})
     }
     if (now <= s.expiresAt) continue
-    if (!s.answered) void s.interaction.editReply({ content: unansweredText(s.interaction.user.id) }).catch(() => {})
+    if (!s.answered) void s.interaction.editReply({ content: unansweredText(s.interaction.user.id), embeds: [] }).catch(() => {})
     slashChats.delete(id)
   }
   // Reply times are only needed for a day (one entry per chat would otherwise pile up).
@@ -847,7 +854,7 @@ async function runTool(name: string, args: Record<string, unknown>): Promise<{ c
               }
               let sent
               if (!s.answered) {
-                sent = await s.interaction.editReply(payload)
+                sent = await s.interaction.editReply({ ...payload, embeds: [] })
                 s.answered = true
               } else {
                 sent = await s.interaction.followUp({ ...payload, flags: ephFlag(s.ephemeral) })
@@ -1140,6 +1147,8 @@ async function handleSlash(interaction: ChatInputCommandInteraction | MessageCon
     process.stderr.write(`prts bot: deferReply failed: ${err}\n`)
     return
   }
+  // A PRTS-style loading line with the logo while the answer is written (the answer replaces it).
+  await interaction.editReply({ embeds: [loadingCard()] }).catch(() => {})
 
   const chat_id = SLASH_PREFIX + interaction.id
   slashChats.set(chat_id, {
@@ -1669,6 +1678,17 @@ client.once('clientReady', c => {
   startReminders(client)
   startStoryRefresh(client)
   startAnnouncements(client)
+  // Custom emoji (class icons, LMD, materials...) on PRTS's own application: learn their ids,
+  // upload missing ones slowly. Materials join once the game data is loaded.
+  const emojiSync = () => {
+    if (arkPlusData.plus) registerItemEmoji(arkPlusData.materialIcons(arkPlusData.plus))
+    void syncEmoji(c.application as any).catch(e => process.stderr.write(`prts bot: emoji sync failed: ${e}\n`))
+    // Faction emblems for /operator footers, checked on the wiki ahead of time.
+    void import('./ark/data.ts').then(d => prefetchWikiImages([...new Set((d.data?.ops ?? []).map(o => o.faction).filter(Boolean))].flatMap(f => emblemFiles(f))))
+  }
+  setTimeout(emojiSync, 5_000).unref?.()
+  setTimeout(emojiSync, 3 * 60_000).unref?.()
+  setInterval(emojiSync, 24 * 3600_000).unref?.()
   // The member list shows PRTS's state like a system tray: all systems, or instant functions only.
   let shown = ''
   const presence = () => {

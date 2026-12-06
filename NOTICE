@@ -17,6 +17,11 @@ The original files carried no per-file license headers.
 Disclaimer: this is an unofficial fan project. It is not affiliated with,
 endorsed by or sponsored by Anthropic, Discord, Hypergryph, Studio Montagne
 or Yostar. "Arknights" and "PRTS" are names from the game Arknights, whose
-rights belong to their owners. No game assets, story text or sprites are
-included in this repository; game data is fetched at runtime from public
-community mirrors and sites.
+rights belong to their owners. The PRTS logo (modules/control/linux/
+prts-logo.png), the pictures built from it and the Rhodes Island emblem
+(docs/banner.png, docs/social-preview.png, assets/splash.png,
+assets/discord/) and the game art shown in docs/screenshots/ are Arknights
+art by Hypergryph and Yostar, used for this non-commercial fan project.
+The star emoji (assets/emoji/star.png) is original. No story text is
+included; game data and card pictures are fetched at runtime from the
+Arknights Terra Wiki (arknights.wiki.gg) and public community mirrors.

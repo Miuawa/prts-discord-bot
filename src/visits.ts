@@ -50,3 +50,28 @@ export function visit(userId: string, now = Date.now()): Record<string, string> 
   }
   return out
 }
+
+// First uses of a feature ("help"), so PRTS can show its welcome splash once per person.
+const FIRSTS = join(CACHE_DIR, 'prts-firsts.json')
+let firsts: Record<string, string[]> | null = null
+/** True the first time this person uses `what` (and remembers it). */
+export function firstTime(what: string, userId: string): boolean {
+  if (!firsts) {
+    try {
+      firsts = JSON.parse(readFileSync(FIRSTS, 'utf8'))
+    } catch {
+      firsts = {}
+    }
+  }
+  const list = (firsts![what] ??= [])
+  if (list.includes(userId)) return false
+  list.push(userId)
+  try {
+    mkdirSync(dirname(FIRSTS), { recursive: true })
+    writeFileSync(FIRSTS + '.tmp', JSON.stringify(firsts))
+    renameSync(FIRSTS + '.tmp', FIRSTS)
+  } catch (e) {
+    process.stderr.write(`prts visits: could not save: ${e}\n`)
+  }
+  return true
+}

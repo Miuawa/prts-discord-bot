@@ -22,6 +22,7 @@ import { CACHE_DIR } from '../paths.ts'
 import { announce, announceChannelFor, setAnnounceChannel } from '../announce.ts'
 import { clearance, refusal } from '../clearance.ts'
 import { CACHE_FILE, DATA_VERSION, MAX_AGE_MS, log } from './definitions.ts'
+import { setItemCatalog } from '../art.ts'
 
 // ───────────────────────── data ─────────────────────────
 export type Stage = {
@@ -61,7 +62,7 @@ export type Cost = [string, number] // item id, count
 export type Plus = {
   version: number
   builtAt: number
-  items: Record<string, [string, number]> // id -> [name, tier]
+  items: Record<string, [string, number, string?]> // id -> [name, tier, icon id]
   stages: Stage[]
   events: { id: string; type: string; name: string; start: number; end: number }[]
   banners: { id: string; name: string; type: string; open: number; end: number; up6?: string[]; up5?: string[] }[]
@@ -92,7 +93,7 @@ export async function buildPlus(): Promise<void> {
   const out: Plus = { version: DATA_VERSION, builtAt: Date.now(), items: {}, stages: [], events: [], banners: [], chars: {}, enemies: {} }
 
   const it = await getJson('item_table.json')
-  for (const [id, v] of Object.entries<any>(it.items ?? {})) out.items[id] = [v.name, tierOf(v.rarity)]
+  for (const [id, v] of Object.entries<any>(it.items ?? {})) out.items[id] = [v.name, tierOf(v.rarity), v.iconId || undefined]
 
   const gacha = await getJson('gacha_table.json')
   for (const p of arr(gacha.gachaPoolClient)) {
@@ -173,6 +174,7 @@ export async function buildPlus(): Promise<void> {
     }
   }
   plus = out
+  setItemCatalog(out.items)
   mkdirSync(CACHE_DIR, { recursive: true })
   writeFileSync(CACHE_FILE, JSON.stringify(out))
   log(`cached: ${out.stages.length} stages, ${Object.keys(out.chars).length} operators, ${out.events.length} events, ${out.banners.length} banners`)
@@ -186,6 +188,7 @@ export function ensurePlus(): void {
       plus = null
     }
   }
+  if (plus) setItemCatalog(plus.items)
   if ((!plus || plus.version !== DATA_VERSION || Date.now() - plus.builtAt > MAX_AGE_MS) && !building) {
     building = buildPlus()
       .catch(e => {
@@ -204,6 +207,23 @@ export const embed = (title?: string) => {
   const e = new EmbedBuilder().setColor(COLOR.info).setFooter({ text: FOOTER })
   if (title) e.setTitle(title)
   return e
+}
+/** Icon ids of every material an operator can need (promotion, skills, masteries, modules), plus LMD. */
+export function materialIcons(p: Plus): Record<string, string> {
+  const out: Record<string, string> = {}
+  const add = (list: Cost[]) => {
+    for (const [id] of list) {
+      const icon = p.items[id]?.[2]
+      if (icon && id !== '4001') out[id] = icon
+    }
+  }
+  for (const c of Object.values(p.chars)) {
+    for (const l of c.elite ?? []) add(l)
+    for (const l of c.skills ?? []) add(l)
+    for (const sk of c.masteries ?? []) for (const l of sk) add(l)
+    for (const m of c.modules ?? []) for (const l of m.cost) add(l)
+  }
+  return out
 }
 export const itemName = (p: Plus, id: string) => p.items[id]?.[0] ?? (id === '4001' ? 'LMD' : id)
 

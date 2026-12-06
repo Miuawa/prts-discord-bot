@@ -1,0 +1,39 @@
+<!doctype html><html><head><meta charset="utf-8"><style>
+html,body{margin:0;padding:0;background:#050505}
+.card{position:relative;overflow:hidden;background:#070707;color:#e8e8e8;font-family:'Noto Sans Mono','Liberation Mono',monospace}
+.card:before{content:'';position:absolute;inset:0;background:repeating-linear-gradient(0deg,rgba(255,255,255,.035) 0 1px,transparent 1px 4px);pointer-events:none;z-index:3}
+.emb{position:absolute;opacity:.07;filter:grayscale(1) invert(1)}
+.logo{position:absolute;image-rendering:auto;z-index:2}
+.t{position:absolute;z-index:2}
+.dim{color:#6a6a6a}.red{color:#e0383e}
+.bar{position:absolute;background:#e0383e;z-index:2}
+.cur{display:inline-block;background:#e8e8e8;width:.55em;height:1em;vertical-align:-.12em;margin-left:.15em}
+h1{margin:0;font-weight:700;letter-spacing:.08em}
+p{margin:0}
+</style></head><body>
+<div id="v"></div>
+<script>
+const P=new URLSearchParams(location.search);const k=P.get('k');
+const L={banner:[1280,320],social:[1280,640],splash:[1200,400],discord:[680,240],avatar:[512,512]}[k];
+const v=document.getElementById('v');v.className='card';v.style.width=L[0]+'px';v.style.height=L[1]+'px';
+const add=h=>v.insertAdjacentHTML('beforeend',h);
+const [W,H]=L;
+if(k==='avatar'){
+ add(`<img class="emb" src="Rhodes_Island.png" style="width:${W*1.1}px;left:${-W*.05}px;top:${-H*.02}px">`);
+ add(`<img class="logo" src="PRTS.png" style="width:${W*.72}px;left:${W*.14}px;top:${H*.12}px">`);
+ add(`<div class="bar" style="left:0;bottom:0;width:${W}px;height:${H*.035}px"></div>`);
+}else{
+ const s=H/320, logo=Math.min(H*.62,240);
+ add(`<img class="emb" src="Rhodes_Island.png" style="width:${H*1.5}px;right:${-H*.25}px;top:${-H*.25}px">`);
+ add(`<img class="logo" src="PRTS.png" style="width:${logo}px;left:${H*.14}px;top:${(H-logo)/2}px">`);
+ add(`<div class="bar" style="left:${H*.14+logo+H*.09}px;top:${H*.22}px;width:${Math.max(3,4*s)}px;height:${H*.56}px"></div>`);
+ const x=H*.14+logo+H*.16, f=k==='discord'?15:k==='social'?30:k==='splash'?24:22;
+ const lines={
+  banner:[`<p class="dim" style="font-size:${f*.8}px">&gt; accessing primitive rhodes island terminal service...</p>`,`<h1 style="font-size:${f*2.6}px;margin:.25em 0 .15em">PRTS</h1>`,`<p style="font-size:${f}px">Unofficial Arknights Discord bot</p>`,`<p class="dim" style="font-size:${f*.8}px;margin-top:.6em">operators · tier list · farming · recruitment · music · logs</p>`],
+  social:[`<p class="dim" style="font-size:${f*.7}px">&gt; accessing primitive rhodes island terminal service...</p>`,`<h1 style="font-size:${f*3}px;margin:.2em 0 .1em">PRTS</h1>`,`<p style="font-size:${f}px">Unofficial Arknights Discord bot</p>`,`<p class="dim" style="font-size:${f*.7}px;margin-top:.8em">operator cards · tier list · farming · recruitment<br>music · real-time logging · a PRTS you can talk to</p>`,`<p class="red" style="font-size:${f*.6}px;margin-top:1.2em">github.com/Miuawa/prts-discord-bot</p>`],
+  splash:[`<p class="dim" style="font-size:${f*.75}px">&gt; identity verification complete.</p>`,`<h1 style="font-size:${f*1.7}px;margin:.3em 0 .2em">WELCOME TO PRTS</h1>`,`<p style="font-size:${f*.85}px">Primitive Rhodes Island Terminal Service</p>`,`<p class="dim" style="font-size:${f*.75}px;margin-top:.8em">&gt; all systems operational.<span class="cur"></span></p>`],
+  discord:[`<p class="dim" style="font-size:${f*.8}px">&gt; terminal online</p>`,`<h1 style="font-size:${f*3}px;margin:.15em 0 .1em">PRTS</h1>`,`<p style="font-size:${f*.95}px">Primitive Rhodes Island<br>Terminal Service</p>`],
+ }[k];
+ add(`<div class="t" style="left:${x}px;top:50%;transform:translateY(-50%)">${lines.join('')}</div>`);
+}
+</script></body></html>

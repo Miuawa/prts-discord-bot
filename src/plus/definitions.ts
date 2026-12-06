@@ -24,7 +24,7 @@ import { clearance, refusal } from '../clearance.ts'
 
 export const CACHE_FILE = join(CACHE_DIR, 'arkplus.json')
 export const REMIND_FILE = join(CACHE_DIR, 'reminders.json')
-export const DATA_VERSION = 6
+export const DATA_VERSION = 7
 export const MAX_AGE_MS = 24 * 3600 * 1000
 export const log = (s: string) => process.stderr.write(`prts arkplus: ${s}\n`)
 

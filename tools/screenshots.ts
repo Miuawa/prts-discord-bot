@@ -7,8 +7,10 @@
 //
 // The PNGs are taken with a headless Firefox-family browser (PRTS_SCREENSHOT_BROWSER, else
 // firefox, zen-browser or librewolf on PATH). Pictures are never drawn: thumbnails and images
-// (operator art, banners, item icons) are left out so no game art ends up in the repository,
-// and the cards picked here have none anyway.
+// Pictures are drawn as Discord shows them (thumbnails, images, header and footer icons and
+// PRTS's custom emoji), loaded from the wiki and the asset CDN. Hierda OK'd game art in the
+// README on 2026-12-07 (fan project; art © Hypergryph/Yostar).
+//   bun run screenshots --no-art        leave every picture out, like before
 import { mkdirSync, rmSync, writeFileSync } from 'fs'
 import { tmpdir } from 'os'
 import { join } from 'path'
@@ -24,8 +26,13 @@ const { handleClearance } = await import('../src/clearance-command.ts')
 await import('../src/codename-command.ts')
 await import('../src/archive.ts')
 
-// Text-only cards: none of them carries a picture.
+const art = await import('../src/art.ts')
+const { materialIcons } = await import('../src/plus/data.ts')
+
 const CASES: (Case & { caption: string })[] = [
+  { name: 'operator', cmd: 'operator', opts: { name: 'Hoshiguma' }, run: handleArk, caption: '/operator name: Hoshiguma' },
+  { name: 'enemy', cmd: 'enemy', opts: { name: 'Patriot' }, run: handleArkPlus, caption: '/enemy name: Patriot' },
+  { name: 'materials', cmd: 'materials', opts: { operator: 'Exusiai' }, run: handleArkPlus, caption: '/materials operator: Exusiai' },
   { name: 'help', cmd: 'help', run: handleArk, caption: '/help' },
   { name: 'recruit', cmd: 'recruit', opts: { tags: 'Top Operator, Healing' }, run: handleArk, caption: '/recruit tags: Top Operator, Healing' },
   { name: 'events', cmd: 'events', sub: 'schedule', run: handleArkPlus, caption: '/events schedule' },
@@ -64,6 +71,10 @@ function md(src: string): string {
     .replace(/(^|[^\w*])_([^_\n]+)_(?!\w)/g, '$1<i>$2</i>')
     .replace(/(^|[^*])\*([^*\n]+)\*(?!\*)/g, '$1<i>$2</i>')
     .replace(/&lt;[@#]&?\d+&gt;/g, '<span class="mention">@someone</span>')
+    .replace(/&lt;a?:prts_(\w+):\w+&gt; ?/g, (_, k) => {
+      const u = noArt ? undefined : art.emojiSourceUrl(k)
+      return u ? `<img class="emoji" src="${u}">` : ''
+    })
     .replace(/&lt;a?:(\w+):\d+&gt;/g, ':$1:')
   s = s
     .split('\n')
@@ -84,11 +95,13 @@ function card(p: any): string {
     inline.push(fields)
     parts.push(
       `<div class="embed" style="border-color:${color}">` +
-        (d.author?.name ? `<div class="author">${html(d.author.name)}</div>` : '') +
+        (d.thumbnail?.url ? `<img class="thumb" src="${d.thumbnail.url}">` : '') +
+        (d.author?.name ? `<div class="author">${d.author.icon_url ? `<img class="aicon" src="${d.author.icon_url}">` : ''}${html(d.author.name)}</div>` : '') +
         (d.title ? `<div class="title">${md(d.title)}</div>` : '') +
         (d.description ? `<div class="desc">${md(d.description)}</div>` : '') +
         (fields ? `<div class="fields">${fields}</div>` : '') +
-        (d.footer?.text ? `<div class="footer">${html(times(d.footer.text))}</div>` : '') +
+        (d.image?.url && !d.image.url.startsWith('attachment:') ? `<img class="image" src="${d.image.url}">` : '') +
+        (d.footer?.text ? `<div class="footer">${d.footer.icon_url ? `<img class="ficon" src="${d.footer.icon_url}">` : ''}${html(times(d.footer.text))}</div>` : '') +
         '</div>',
     )
   }
@@ -115,7 +128,12 @@ function page(caption: string, replies: any[]): string {
   .who{font-weight:600;color:#f2f3f5}
   .cmd{color:#949ba4;font-size:13px;margin-bottom:4px}
   .cmd b{color:#c9cdfb;font-weight:500}
-  .embed{background:#2b2d31;border-left:4px solid;border-radius:4px;padding:10px 16px 14px 12px;margin-top:4px;max-width:520px}
+  .embed{background:#2b2d31;border-left:4px solid;border-radius:4px;padding:10px 16px 14px 12px;margin-top:4px;max-width:520px;overflow:hidden}
+  .thumb{float:right;width:80px;height:80px;object-fit:contain;border-radius:4px;margin:2px 0 8px 16px}
+  .image{display:block;max-width:100%;max-height:300px;border-radius:4px;margin-top:12px}
+  .aicon{width:24px;height:24px;border-radius:50%;vertical-align:middle;margin-right:8px}
+  .ficon{width:20px;height:20px;border-radius:50%;vertical-align:middle;margin-right:8px}
+  .emoji{width:1.25em;height:1.25em;vertical-align:-.3em;object-fit:contain}
   .author{font-size:13px;font-weight:600;color:#f2f3f5;margin-bottom:6px}
   .title{font-weight:700;color:#f2f3f5;margin-bottom:6px}
   .desc{font-size:14px}
@@ -144,6 +162,7 @@ function browser(): string | undefined {
 const args = process.argv.slice(2)
 const only = args.find(a => !a.startsWith('--'))
 const htmlOnly = args.includes('--html')
+const noArt = args.includes('--no-art')
 mkdirSync(OUT, { recursive: true })
 
 if (CASES.some(c => c.run === handleArkPlus && (!only || c.name.includes(only)))) {
@@ -154,6 +173,19 @@ if (CASES.some(c => c.run === handleArkPlus && (!only || c.name.includes(only)))
     await Bun.sleep(2000)
     ensurePlus()
   }
+}
+
+// Draw PRTS's custom emoji as if they were uploaded, and know the wiki pictures before drawing.
+{
+  const { plus } = await import('../src/plus/data.ts')
+  if (plus) art.registerItemEmoji(materialIcons(plus))
+  art.setEmojiForTest(Object.fromEntries(art.emojiKeys().map(k => [k, 'x'])))
+  const { ensureData, data } = await import('../src/ark/data.ts')
+  ensureData()
+  for (let k = 0; k < 60 && !(await import('../src/ark/data.ts')).data; k++) await Bun.sleep(2000)
+  const d = (await import('../src/ark/data.ts')).data
+  await art.prefetchWikiImages([...new Set((d?.ops ?? []).map(o => o.faction).filter(Boolean))].flatMap(f => art.emblemFiles(f)))
+  void data
 }
 
 const exe = htmlOnly ? undefined : browser()
@@ -184,7 +216,7 @@ for (const c of CASES) {
   const { i, sent } = fakeInteraction(c)
   await c.run(i)
   const strip = (p: any) => {
-    if (typeof p === 'string') return p
+    if (typeof p === 'string' || !noArt) return p
     const embeds = (p.embeds ?? []).map((e: any) => {
       const d = { ...(e?.data ?? e) }
       delete d.image

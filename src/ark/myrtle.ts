@@ -1,3 +1,4 @@
+import { itemEmo, itemIconUrl, starsOf } from '../art.ts'
 import { GAMEDATA, UA, avatarUrl, clip, ephFlag, wikiUrl } from '../common.ts'
 import { EmbedBuilder, MessageFlags, ActionRowBuilder, ButtonBuilder, ButtonStyle, type ChatInputCommandInteraction } from 'discord.js'
 import { readFileSync, writeFileSync, mkdirSync, renameSync } from 'fs'
@@ -73,7 +74,7 @@ const pullKind = (poolId: string) =>
   /^LIMITED/.test(poolId) ? 'limited' : /^LINKAGE/.test(poolId) ? 'collab' : /^(FESCLASSIC|CLASSIC)/.test(poolId) ? 'kernel' : /^BOOT/.test(poolId) ? 'beginner' : 'standard'
 
 // Item names for /myrtle inventory: the game's item table, cached for a day.
-type ItemTable = Record<string, { name: string; rarity: any; sortId: number }>
+type ItemTable = Record<string, { name: string; rarity: any; sortId: number; iconId?: string }>
 export let itemTable: { at: number; items: ItemTable } | null = null
 export async function getItems(): Promise<ItemTable> {
   if (itemTable && Date.now() - itemTable.at < 24 * 3600_000) return itemTable.items
@@ -335,17 +336,26 @@ export async function cmdMyrtle(i: ChatInputCommandInteraction, eph: boolean) {
     const items = await getItems().catch(() => ({}) as ItemTable)
     const q = (i.options.getString('item') ?? '').trim().toLowerCase()
     const rows = inv
-      .map(x => ({ name: items[x.item_id]?.name ?? x.item_id, q: x.quantity, r: rarityNum(items[x.item_id]?.rarity), sort: items[x.item_id]?.sortId ?? 0 }))
+      .map(x => ({
+        id: x.item_id,
+        icon: items[x.item_id]?.iconId,
+        name: items[x.item_id]?.name ?? x.item_id,
+        q: x.quantity,
+        r: rarityNum(items[x.item_id]?.rarity),
+        sort: items[x.item_id]?.sortId ?? 0,
+      }))
       .filter(x => x.q > 0 && (!q || x.name.toLowerCase().includes(q)))
       .sort((a, b) => b.r - a.r || b.sort - a.sort || b.q - a.q)
     if (!rows.length) return fail(i, `No item in ${tag(u)}'s inventory matches "${clip(q, 60)}".`)
-    const lines = rows.map(x => `${'★'.repeat(Math.min(x.r, 6))} ${x.name} **×${num(x.q)}**`)
+    const lines = rows.map(x => `${itemEmo(x.id) || `${starsOf(Math.min(x.r, 6))} `}${x.name} **×${num(x.q)}**`)
+    // A search for one item shows that item's icon in the corner.
+    const icon = q && rows[0].icon ? itemIconUrl(rows[0].icon) : null
     const pages = linePages(
       lines,
       (body, k, n) =>
         embed(`${tag(u)} · Inventory`)
           .setURL(`${myrtleUrl(u.uid)}?tab=inventory`)
-          .setThumbnail(myrtleAvatar(u.avatar_id))
+          .setThumbnail(icon ?? myrtleAvatar(u.avatar_id))
           .setDescription(body)
           .setFooter({ text: `${FOOTER} · ${rows.length} items${q ? ' (filtered)' : ''} · page ${k + 1} of ${n} · Data from myrtle.moe` }),
       3000,

@@ -86,7 +86,8 @@ export async function handleArkButton(i: ButtonInteraction): Promise<void> {
   // /help pages (ark:help:page:<n>): switch the same message to that page.
   const hp = /^ark:help:page:(\d+)$/.exec(i.customId)
   if (hp) {
-    await i.update(stampEmbeds(helpPage(Number(hp[1])), SECTION.help) as any)
+    // attachments: [] drops the welcome splash once the person pages on.
+    await i.update({ ...(stampEmbeds(helpPage(Number(hp[1])), SECTION.help) as any), attachments: [] })
     return
   }
   const m = /^ark:(mod|modpc|modv|skl|skin|base|op):(.+)$/.exec(i.customId)
@@ -138,7 +139,7 @@ export async function handleArkSelect(i: StringSelectMenuInteraction): Promise<v
       new ButtonBuilder().setCustomId('ark:help:page:0').setLabel('Overview').setStyle(ButtonStyle.Secondary),
     )
     const view = stampEmbeds({ embeds: [which === 'links' ? linksEmbed() : h ? helpDetail(h) : embed('Unknown command')], components: [back, helpMenu(h?.group)] }, SECTION.help) as any
-    if (i.message?.flags?.has(MessageFlags.Ephemeral)) await i.update(view)
+    if (i.message?.flags?.has(MessageFlags.Ephemeral)) await i.update({ ...view, attachments: [] })
     else await i.reply({ ...view, flags: MessageFlags.Ephemeral })
     return
   }

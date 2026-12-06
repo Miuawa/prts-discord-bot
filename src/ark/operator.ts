@@ -1,6 +1,7 @@
 import { avatarUrl, clip, ephFlag, skillIconUrl, wikiUrl } from '../common.ts'
 import { EmbedBuilder, ActionRowBuilder, ButtonBuilder, ButtonStyle, type ChatInputCommandInteraction } from 'discord.js'
 import { FOOTER } from '../theme.ts'
+import { classEmo, factionEmblem } from '../art.ts'
 import { statLine, gradeWord, recLevel } from '../equip.ts'
 import { type Op, type OpModule, type OpSkill, data, ensureData, findOps, normName, opIndex } from './data.ts'
 import { MYRTLE, TIMO, embed, notReady, stars } from './helpers.ts'
@@ -45,7 +46,7 @@ export function operatorCard(o: Op): { embeds: EmbedBuilder[]; components: Actio
   e.addFields({
     name: 'Profile',
     value: [
-      `**Class:** ${o.cls} · **Branch:** ${o.branch}${o.pos ? ` · **Position:** ${o.pos}` : ''}`,
+      `**Class:** ${classEmo(o.cls)}${o.cls} · **Branch:** ${o.branch}${o.pos ? ` · **Position:** ${o.pos}` : ''}`,
       (o.forms?.length ?? 0) > 1 ? `**Forms:** ${o.forms!.join(', ')}` : '',
       o.faction ? `**Faction:** ${o.faction}` : '',
       o.trait ? `**Trait:** ${clip(o.trait, 300)}` : '',
@@ -77,7 +78,9 @@ export function operatorCard(o: Op): { embeds: EmbedBuilder[]; components: Actio
         1024,
       ),
     })
-  e.setFooter({ text: `${FOOTER} · Press a button below for details · Tier and module ratings are fan-made` })
+  // The faction's emblem from the wiki ("Penguin Logistics.png"), once it is known to exist.
+  const emblem = o.faction ? factionEmblem(o.faction) : undefined
+  e.setFooter({ text: `${FOOTER} · Press a button below for details · Tier and module ratings are fan-made`, ...(emblem ? { iconURL: emblem } : {}) })
   const components = [
     new ActionRowBuilder<ButtonBuilder>().addComponents(
       ...(o.skills?.length ? [new ButtonBuilder().setCustomId(`ark:skl:${o.id}`).setStyle(ButtonStyle.Primary).setLabel('Skills')] : []),

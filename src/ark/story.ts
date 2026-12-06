@@ -85,6 +85,14 @@ export async function runStoryRefresh(client: Client): Promise<void> {
     .setURL(TIMO)
     .setDescription(clip(`${parts.join('\n\n')}\n\nSearch them with \`/story\`.`, 4000))
     .setFooter({ text: `${FOOTER} · Story index: arknights.timo.beer` })
+  // The cover: the first new event's key art from its wiki page (plus imports this file, so load it lazily).
+  for (const g of big.slice(0, 3)) {
+    const page = await import('../plus/announce.ts').then(m => m.eventPage(g.name)).catch(() => null)
+    if (page?.image) {
+      e.setImage(page.image)
+      break
+    }
+  }
   await announce(client, e)
 }
 export function startStoryRefresh(client: Client): void {

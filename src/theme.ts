@@ -6,6 +6,7 @@ import { EmbedBuilder } from 'discord.js'
 // PRTS red (the glowing diamond of its mainframe and enemy sprite) for every normal reply; amber only for
 // warnings and errors, grey for empty states.
 export const COLOR = { info: 0xe0383e, ok: 0xe0383e, warn: 0xf2a33a, dim: 0x5c6670 }
+import { PRTS_LOGO } from './art.ts'
 export const FOOTER = 'Primitive Rhodes Island Terminal Service'
 
 /** The PRTS module each command and button answers as. */
@@ -39,8 +40,8 @@ export function stampEmbeds(payload: unknown, section: string): unknown {
   // Only the first embed gets the header; later ones are captions or continuations of it.
   for (const e of embeds.slice(0, 1)) {
     if (e instanceof EmbedBuilder) {
-      if (!e.data.author) e.setAuthor({ name: `PRTS · ${section}` })
-    } else if (e && typeof e === 'object' && !(e as any).author) (e as any).author = { name: `PRTS · ${section}` }
+      if (!e.data.author) e.setAuthor({ name: `PRTS · ${section}`, iconURL: PRTS_LOGO })
+    } else if (e && typeof e === 'object' && !(e as any).author) (e as any).author = { name: `PRTS · ${section}`, icon_url: PRTS_LOGO }
   }
   return payload
 }
@@ -116,6 +117,8 @@ export function plainTerm(text: string, links: { label: string; url: string }[] 
     .replace(/<@!?(\d+)>/g, (_m, id: string) => `@${r.user?.(id) ?? 'user'}`)
     .replace(/<@&(\d+)>/g, '@role')
     .replace(/<#(\d+)>/g, (_m, id: string) => `#${r.channel?.(id) ?? 'channel'}`)
+    .replace(/<:prts_star:\d+>/g, '★')
+    .replace(/<a?:prts_\w+:\d+> ?/g, '')
     .replace(/<a?:(\w+):\d+>/g, ':$1:')
     .replace(/^-# /gm, '')
     .replace(/^#{1,3} /gm, '')

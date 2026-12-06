@@ -1,3 +1,4 @@
+import { classEmo, emo, itemEmo, starsOf } from '../art.ts'
 // Part of src/arkplus.ts (split 2026-12-01): materials.
 import { GAMEDATA, WIKI, UA, avatarUrl, clip, ephFlag, enemyIconUrl, wikiUrl } from '../common.ts'
 import {
@@ -81,9 +82,9 @@ export function materialsView(p: Plus, id: string, goal: string): { embeds: Embe
   const lmd = total.get('4001') ?? 0
   total.delete('4001')
   if (!total.size && !lmd) {
-    e.setDescription(`${'★'.repeat(c.rarity)} ${c.cls} · ${c.name} needs nothing for this goal in the game data.`).setColor(COLOR.dim)
+    e.setDescription(`${starsOf(c.rarity)} ${classEmo(c.cls)}${c.cls} · ${c.name} needs nothing for this goal in the game data.`).setColor(COLOR.dim)
   } else {
-    e.setDescription([`${'★'.repeat(c.rarity)} ${c.cls} · covers ${parts.join(', ')}.`, lmd ? `**LMD:** ${lmd.toLocaleString('en-US')}` : ''].filter(Boolean).join('\n'))
+    e.setDescription([`${starsOf(c.rarity)} ${classEmo(c.cls)}${c.cls} · covers ${parts.join(', ')}.`, lmd ? `${emo('lmd')}**LMD:** ${lmd.toLocaleString('en-US')}` : ''].filter(Boolean).join('\n'))
     const byTier = new Map<number, [string, number][]>()
     for (const [mid, n] of total) {
       const t = p.items[mid]?.[1] ?? 0
@@ -91,7 +92,17 @@ export function materialsView(p: Plus, id: string, goal: string): { embeds: Embe
     }
     for (const t of [...byTier.keys()].sort((x, y) => y - x)) {
       const list = byTier.get(t)!.sort((x, y) => y[1] - x[1])
-      e.addFields({ name: TIER_NAME[t] ?? 'Other', value: clip(list.map(([mid, n]) => `${itemName(p, mid)} ×${n.toLocaleString('en-US')}`).join(' · '), 1024) })
+      // Whole entries only, so a custom emoji is never cut in half at the 1024-character limit.
+      const parts: string[] = []
+      for (const [mid, n] of list) {
+        const x = `${itemEmo(mid)}${itemName(p, mid)} ×${n.toLocaleString('en-US')}`
+        if ([...parts, x].join(' · ').length > 1000) {
+          parts.push('…')
+          break
+        }
+        parts.push(x)
+      }
+      e.addFields({ name: TIER_NAME[t] ?? 'Other', value: parts.join(' · ') })
     }
     // Farmable materials only: chips, skill summaries and module items come from other places.
     const top = [...total.entries()]

@@ -1,3 +1,4 @@
+import { classEmo, starsOf } from '../art.ts'
 import { avatarUrl, clip, ephFlag } from '../common.ts'
 import { EmbedBuilder, MessageFlags, ActionRowBuilder, ButtonBuilder, ButtonStyle, type ChatInputCommandInteraction } from 'discord.js'
 import { FOOTER } from '../theme.ts'
@@ -55,7 +56,7 @@ export async function cmdTier(i: ChatInputCommandInteraction, eph: boolean) {
     const t = sh.tierOf.get(normName(name))
     const e = embed(name).setURL(SHEET).setFooter({ text: footer })
     if (o) e.setThumbnail(avatarUrl(o.id))
-    e.setDescription([o ? `${'★'.repeat(o.rarity)} · ${o.cls} · ${o.branch}` : '', t ? `Tier: **${t.join(', ')}**` : 'Not listed on the tier list.'].filter(Boolean).join('\n'))
+    e.setDescription([o ? `${starsOf(o.rarity)} · ${classEmo(o.cls)}${o.cls} · ${o.branch}` : '', t ? `Tier: **${t.join(', ')}**` : 'Not listed on the tier list.'].filter(Boolean).join('\n'))
     const note = sh.tierNotes.get(normName(name))
     if (note) e.addFields({ name: `Assessment · ${note.change}`, value: clip(note.text, 1000) })
     const pats = tierAliases(o, name)

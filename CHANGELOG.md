@@ -6,6 +6,15 @@
 - `/operator` has a **Skills** button: one skill per page with its icon, how it activates and
   recovers SP, SP cost and initial SP, duration and the effect, with buttons for Lv7 and
   Masteries 1 to 3 (Amiya's Guard and Medic form skills included). The card lists the skills too.
+- Game art on the cards (Hierda OK'd it, 2026-12-07; pictures load from the Arknights Terra Wiki
+  and the asset CDN): the PRTS logo in every card header, class icons and rarity stars as custom
+  emoji, faction emblems on `/operator`, item icons on Materials, `/farm` and
+  `/myrtle inventory`, story covers on new-story announcements, a welcome screen on your first
+  `/help`, and a "Processing" card with the logo while `/prts` thinks. PRTS uploads its emoji to
+  its own Discord application by itself (`PRTS_EMOJI=off` turns that off).
+- README banner, social preview image, screenshots with art (`/operator`, `/enemy`,
+  `/materials`), and pictures for the bot's avatar and profile banner (`assets/discord/`).
+  The PRTS Control logo now ships with the repo.
 
 ### For developers
 - Release notes come from this file: pushing a `v*` tag creates the GitHub release from the

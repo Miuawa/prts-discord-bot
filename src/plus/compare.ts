@@ -1,3 +1,4 @@
+import { classEmo, starsOf } from '../art.ts'
 // Part of src/arkplus.ts (split 2026-12-01): compare.
 import { GAMEDATA, WIKI, UA, avatarUrl, clip, ephFlag, enemyIconUrl, wikiUrl } from '../common.ts'
 import {
@@ -34,7 +35,7 @@ export function compareView(p: Plus, ia: string, ib: string, view: string): { em
   const a = { id: ia, c: p.chars[ia] },
     b = { id: ib, c: p.chars[ib] }
   const footer = `${FOOTER} · Stats at maximum level, highest promotion, no potential, trust or module bonuses · Tier and module grades are fan-made`
-  const who = (x: { c: CharPlus }) => `**${x.c.name}** · ${'★'.repeat(x.c.rarity)} ${x.c.cls} (${findOps(x.c.name, 1)[0]?.branch ?? x.c.branch})`
+  const who = (x: { c: CharPlus }) => `**${x.c.name}** · ${starsOf(x.c.rarity)} ${classEmo(x.c.cls)}${x.c.cls} (${findOps(x.c.name, 1)[0]?.branch ?? x.c.branch})`
   let e: EmbedBuilder
   if (view === 'a' || view === 'b') {
     const x = view === 'a' ? a : b

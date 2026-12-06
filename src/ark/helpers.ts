@@ -9,7 +9,7 @@ export const log = (s: string) => process.stderr.write(`prts ark: ${s}\n`)
 
 // ───────────────────────── helpers ─────────────────────────
 
-export const stars = (n: number) => '★'.repeat(n)
+export { starsOf as stars } from '../art.ts'
 export const randInt = (n: number) => {
   const buf = new Uint32Array(1)
   const lim = Math.floor(0x100000000 / n) * n

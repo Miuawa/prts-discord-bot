@@ -1,5 +1,7 @@
 <div align="center">
 
+<img src="docs/banner.png" alt="PRTS: Primitive Rhodes Island Terminal Service" width="100%">
+
 # PRTS
 
 **Primitive Rhodes Island Terminal Service, as a Discord bot**
@@ -22,8 +24,11 @@ recruitment, music and more, plus a PRTS you can talk to, answered by the AI of 
 
 > [!NOTE]
 > **Unofficial fan project.** Not affiliated with, endorsed by or sponsored by Anthropic,
-> Discord, Hypergryph, Studio Montagne or Yostar. No game assets or story text are included;
-> game data is fetched at runtime from public community sources. See [NOTICE](NOTICE).
+> Discord, Hypergryph, Studio Montagne or Yostar. Arknights art in this repository (the PRTS
+> logo and Rhodes Island emblem in the banner and bot pictures, and game art in the screenshots)
+> belongs to Hypergryph and Yostar and is used for this non-commercial fan project. Card pictures
+> and game data are loaded at runtime from the Arknights Terra Wiki and public community mirrors;
+> no story text is included. See [NOTICE](NOTICE).
 
 **New here?** The [Wiki](https://github.com/Miuawa/prts-discord-bot/wiki) is the guided tour:
 [Installation](https://github.com/Miuawa/prts-discord-bot/wiki/Installation),
@@ -60,17 +65,20 @@ recruitment, music and more, plus a PRTS you can talk to, answered by the AI of 
 
 <table>
 <tr>
+<td width="50%"><img src="docs/screenshots/operator.png" alt="/operator: Hoshiguma's card with class icon, skills, modules, art and buttons"></td>
+<td width="50%"><img src="docs/screenshots/enemy.png" alt="/enemy: Patriot's handbook entry with stats, abilities and portrait"></td>
+</tr>
+<tr>
+<td width="50%"><img src="docs/screenshots/materials.png" alt="/materials: Exusiai's materials by tier, with item icons"></td>
+<td width="50%"><img src="docs/screenshots/events.png" alt="/events schedule: running and upcoming events and headhunting banners"></td>
+</tr>
+<tr>
 <td width="50%"><img src="docs/screenshots/help.png" alt="/help: the function list, grouped like the commands below"></td>
 <td width="50%"><img src="docs/screenshots/recruit.png" alt="/recruit: recruitment tag analysis for Top Operator and Healing"></td>
 </tr>
-<tr>
-<td width="50%"><img src="docs/screenshots/events.png" alt="/events schedule: running and upcoming events and headhunting banners"></td>
-<td width="50%"><img src="docs/screenshots/clearance.png" alt="/clearance levels: the security clearance levels 0 to 10"></td>
-</tr>
 </table>
 
-<sub>Real replies, drawn by <code>bun run screenshots</code> (no Discord needed; pictures such as
-operator art are left out).</sub>
+<sub>Real replies, drawn by <code>bun run screenshots</code> (no Discord needed). Game art © Hypergryph/Yostar.</sub>
 
 ## Commands
 
@@ -437,6 +445,7 @@ them by purpose. Module settings are in each module's README.
 | `PRTS_MODULES` | (empty) | Modules to load, comma-separated folder names under `modules/`. |
 | `PRTS_MODULES_DIR` | `<repo>/modules` | Where modules are looked up. |
 | `PRTS_TERMINAL_STYLE` | `off` | `on` makes the terminal look (work in progress) the default for people who never chose with `/preferences terminal`. |
+| `PRTS_EMOJI` | `on` | `off` stops PRTS from uploading its custom emoji (class icons, stars, LMD, materials) to its own Discord application; cards then show plain text. |
 | `PRTS_WEB_SEARCH` | `off` | `on` lets local and other API models search the web and read links (Exa's free hosted search, no key). |
 | `PRTS_NARRATOR_WAIT`, `PRTS_NARRATOR_RETRY` | `90`, `15` | With `PRTS_BACKEND=auto`: seconds of narrator silence before the fallback model answers, and minutes it keeps answering. |
 | `PRTS_BACKEND` | `claude-code` | Who answers `/prts`: `claude-code`, `anthropic`, `openai-compatible`, `auto`. |
@@ -625,8 +634,8 @@ A star on GitHub, a bug report or a kind word helps too.
 
 ## Credits
 
-PRTS stands on a lot of other people's work. Nothing from these sources is copied into the
-repo: the bot fetches from them at runtime or links to them. Thank you to all of them.
+PRTS stands on a lot of other people's work. The bot fetches from these sources at runtime or
+links to them; the only game art kept in the repo is listed in [NOTICE](NOTICE). Thank you to all of them.
 
 **Arknights**
 
@@ -638,12 +647,13 @@ repo: the bot fetches from them at runtime or links to them. Thank you to all of
 
 - [Timo's Arknights story reader](https://arknights.timo.beer): story pages and voice lines
   (`/story` and voice lines).
-- [Arknights Terra Wiki](https://arknights.wiki.gg): `/wiki` search, character lookups and
-  banner art for `/events announce`.
+- [Arknights Terra Wiki](https://arknights.wiki.gg): `/wiki` search, character lookups,
+  banner and event art for `/events announce` and story announcements, the PRTS logo, class
+  icons, faction emblems and the Sanity icon.
 - [ArknightsAssets/ArknightsGamedata](https://github.com/ArknightsAssets/ArknightsGamedata):
   English game data tables (operators, modules, factions, recruitment, stages, enemies, events).
 - [yuanyan3060/ArknightsGameResource](https://github.com/yuanyan3060/ArknightsGameResource):
-  operator avatars.
+  operator avatars, enemy, skill and item icons (also used for PRTS's custom emoji).
 - [Myrtle](https://myrtle.moe): player profiles for `/myrtle`, and operator art through its
   asset CDN.
 
@@ -682,8 +692,8 @@ repo: the bot fetches from them at runtime or links to them. Thank you to all of
   [llama.cpp](https://github.com/ggml-org/llama.cpp)'s `llama-server`.
 - Formatting by [Biome](https://biomejs.dev).
 
-Optional extras you add yourself, such as the PRTS Control logo
-([modules/control](modules/control/README.md#logo)), stay under their owners' rights.
+The PRTS Control logo ([modules/control](modules/control/README.md#logo)) and the other
+Arknights pictures in the repo stay under their owners' rights.
 
 ## License
 
