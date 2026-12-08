@@ -98,11 +98,11 @@ tray icon, menu, buttons and log viewer. Only the part underneath differs:
 
 | | Linux | Windows |
 |---|---|---|
-| Start / Stop | `systemctl --user` | the `windows\` scripts (`start-llama.ps1` / `stop-llama.ps1`, `start-bot.bat` hidden / `stop-bot.ps1`, `start-narrator.bat` in its window / `stop-narrator.bat`) |
+| Start / Stop | `systemctl --user` | the `windows\` scripts (`start-llama.ps1` / `stop-llama.ps1`, `start-bot.bat` hidden / `stop-bot.ps1`, `open-narrator.ps1`, which runs `start-narrator.bat` in a window that hides itself / `stop-narrator.bat`) |
 | Running? | systemd unit state | the process's command line (`match` in services.json) |
 | Start on login | `systemctl --user enable` | a `PRTS <name>.cmd` in your Startup folder |
 | Logs | the journal | log files (`logs\llama.log`, `logs\bot.log`, `logs\narrator.log` + the narrator helpers' logs, `logs\backup.log`); levels by keywords (error/failed = red, warn = yellow) |
-| Terminal | opens `tmux attach` in a terminal | brings the narrator's window to the front |
+| Terminal | opens `tmux attach` in a terminal | shows the narrator's hidden window, or hides it again (`narrator-window.ps1`) |
 | Backups | `linux/backup.sh`, `prts-backup.timer` | `windows\backup.ps1` (zip in `%USERPROFILE%\PRTS-backups\bot`, newest 7), scheduled task "PRTS bot backup" at 03:30, hidden, catching up after the PC was off (the Nightly box, `backup.ps1 -Install` / `-Uninstall`) |
 | App icon | the logo in the app menu entry | the logo as the Start menu / Startup shortcut icon (`install.ps1` turns it into `%APPDATA%\prts-control\prts-control.ico`) and in the taskbar |
 | Take over | `linux/takeover.sh` | `windows\takeover-bot.bat` |
@@ -116,7 +116,10 @@ The Local model row runs `windows\start-llama.ps1`: llama.cpp's `llama-server.ex
 Linux unit (`LLAMA_MODEL`, `LLAMA_HOST`, `LLAMA_PORT`, `LLAMA_ARGS`), restarted after a crash.
 Without llama.cpp or `LLAMA_MODEL` it shows Failed and `logs\llama.log` says why. The narrator's
 Logs show when it started and stopped (`logs\narrator.log`) plus the auto-accept and daily
-restart helpers; its own screen is the window that Terminal brings to the front.
+restart helpers. Its own screen is a console window with no close button: it stays in front
+until you answer Claude Code's development channels question, then hides itself (the narrator
+keeps running, like the tmux session on Linux). Terminal shows it again, a second click hides
+it; Stop closes it.
 
 Install (Python 3.10+ from python.org or `winget install -e --id Python.Python.3.12`):
 

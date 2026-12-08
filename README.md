@@ -314,7 +314,11 @@ narrator and any local model stay on the host).
 - `windows\start-bot.bat` runs the bot in a restart loop (log in `logs\bot.log`). That's all an
   API-only setup needs.
 - `windows\start-narrator.bat` (for `claude-code`) starts the bot hidden in the background,
-  then the Claude Code narrator in its window.
+  then the Claude Code narrator in its window. Opened through `windows\open-narrator.ps1`
+  (PRTS Control's Start, the watchdog, the 05:00 restart), that window has no close button and
+  hides itself once you answer the development channels question, so the narrator runs in the
+  background like the tmux session on Linux; PRTS Control's **Terminal** shows or hides it
+  (`windows\narrator-window.ps1 -Action toggle`). Stop it with Stop or `stop-narrator.bat`.
 - `windows\stop-bot.bat`, `windows\stop-narrator.bat` stop them. `stop-bot.bat` asks the bot to
   shut down cleanly first, so another device can take over at once.
 - `windows\takeover-bot.bat` starts PRTS here even if another device runs it (that one hands over).
@@ -516,7 +520,9 @@ Discord ──► src/bot.ts ── instant commands, music, access control (alw
 - **The `discord` MCP server never loads**: Claude Code only starts servers from a project
   `.mcp.json` after you approve them. Approve it when asked, or put
   `{"enabledMcpjsonServers": ["discord"]}` in `.claude/settings.local.json`
-  (see [`.claude/settings.local.json.example`](.claude/settings.local.json.example)).
+  (see [`.claude/settings.local.json.example`](.claude/settings.local.json.example)). The
+  launchers (`start-narrator.bat`, `narrator.sh`) run `tools/ensure-mcp.ts` first, which switches
+  it back on if a Claude Code session in this folder had turned it off.
 - **Don't** start the narrator with `--channels plugin:discord@claude-plugins-official`: that
   listens to the official plugin, which has none of these slash commands.
 - **Claude Code bills an API key instead of your subscription**: `ANTHROPIC_API_KEY` is set in

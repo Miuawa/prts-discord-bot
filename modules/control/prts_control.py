@@ -484,7 +484,16 @@ class WindowsScripts:
             pass
 
     def open_terminal(self, s):
-        """Brings the service's console window (its window title, 'terminal' in services.json) to the front."""
+        """Brings the service's console window (its window title, 'terminal' in services.json) to the front.
+        With 'window' (a script, e.g. narrator-window.ps1) it shows the hidden window, or hides it again."""
+        if s.get("window"):
+            try:
+                r = subprocess.run(["powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(rel(s["window"])),
+                                    "-Action", "toggle"], timeout=20, creationflags=NO_WINDOW)
+                if r.returncode == 0:
+                    return None
+            except (OSError, subprocess.TimeoutExpired):
+                pass
         title = s["terminal"].replace("'", "''")
         ps = f"if (-not (New-Object -ComObject WScript.Shell).AppActivate('{title}')) {{ exit 1 }}"
         try:

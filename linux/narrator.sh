@@ -17,6 +17,9 @@ MODEL="${MODEL:-sonnet}"
 # Answer it in the tmux session (tmux attach -t prts-narrator, choose "I am using
 # this for local development", then detach with Ctrl-b d).
 
+# The narrator's link to Discord: switch the "discord" MCP server back on if it was turned off.
+bun "$ROOT/tools/ensure-mcp.ts"
+
 while true; do
   # After a manual restart (handoff less than 15 minutes old), open with a recap request.
   FIRST=()

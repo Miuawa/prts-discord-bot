@@ -26,7 +26,7 @@ foreach ($p in $narrator) { taskkill.exe /PID $p.ProcessId /T /F | Out-Null }
 Start-Sleep -Seconds 5
 # Opening the new window sometimes fails with cmd.exe error 0xc0000142, so check that Claude Code really started and retry if not.
 for ($try = 1; $try -le 4; $try++) {
-  Start-Process -FilePath (Join-Path $PSScriptRoot 'start-narrator.bat') -WorkingDirectory $root
+  & (Join-Path $PSScriptRoot 'open-narrator.ps1')
   for ($i = 0; $i -lt 45 -and -not (Get-NarratorProcess); $i++) { Start-Sleep -Seconds 2 }
   if (Get-NarratorProcess) { Log "narrator restarted (try $try)"; exit 0 }
   Log "narrator did not start (try $try), retrying"
