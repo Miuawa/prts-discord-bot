@@ -16,7 +16,12 @@
   `/materials`), and pictures for the bot's avatar and profile banner (`assets/discord/`).
   The PRTS Control logo now ships with the repo.
 
+### Fixed
+- Windows: the daily story index refresh (`PRTS_STORY_REFRESH_CMD`) runs through `cmd.exe`, so
+  `/story` picks up new stories there too (it needed a Linux shell).
+
 ### For developers
+- `bun run screenshots` works on Windows, and the tests no longer expect Unix file modes there.
 - Release notes come from this file: pushing a `v*` tag creates the GitHub release from the
   version's section, and the run's summary has a short plain-text Ko-fi post
   (`bun run release-notes [--kofi | --draft | --check]`). CI checks that the version in

@@ -55,11 +55,24 @@ export function storyAppearances(name: string): { lines: number; stories: number
 // New stories are announced in the channels picked with /events announce.
 const REFRESH_CMD = process.env.PRTS_STORY_REFRESH_CMD?.trim()
 type RefreshGroup = { id: string; name: string; kind: string; stories: number }
-export async function runStoryRefresh(client: Client): Promise<void> {
-  const proc = Bun.spawn(['sh', '-c', REFRESH_CMD!], { stdout: 'pipe', stderr: 'pipe' })
-  const timer = setTimeout(() => proc.kill(), 15 * 60_000)
+
+// Runs a command line in the system shell: sh, or cmd.exe on Windows (which has no sh).
+export async function runShell(cmd: string, timeoutMs: number): Promise<{ out: string; err: string; code: number }> {
+  const win = process.platform === 'win32'
+  // With /s, cmd.exe strips only the outer quotes, so quoted paths inside the command survive.
+  const argv = win ? ['cmd.exe', '/d', '/s', '/c', `"${cmd}"`] : ['sh', '-c', cmd]
+  const proc = Bun.spawn(argv, { stdout: 'pipe', stderr: 'pipe', windowsHide: true, windowsVerbatimArguments: win })
+  const timer = setTimeout(() => {
+    // Killing cmd.exe alone would leave the command itself running: end the whole tree.
+    if (win) Bun.spawn(['taskkill.exe', '/pid', String(proc.pid), '/t', '/f'], { stdout: 'ignore', stderr: 'ignore', windowsHide: true })
+    else proc.kill()
+  }, timeoutMs)
   const [out, err, code] = await Promise.all([new Response(proc.stdout).text(), new Response(proc.stderr).text(), proc.exited])
   clearTimeout(timer)
+  return { out, err, code }
+}
+export async function runStoryRefresh(client: Client): Promise<void> {
+  const { out, err, code } = await runShell(REFRESH_CMD!, 15 * 60_000)
   if (code !== 0) {
     log(`story refresh failed (${code}): ${clip(err.trim(), 300)}`)
     return

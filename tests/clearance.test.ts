@@ -184,7 +184,7 @@ test('records are saved privately, survive a restart, and every change is logged
   c.grant('owner', 'guest', 2, 'music helper', 'guestname')
   c.block('owner', 'guest2', 'spam')
   const file = join(dir, 'clearance.json')
-  expect(statSync(file).mode & 0o777).toBe(0o600)
+  if (process.platform !== 'win32') expect(statSync(file).mode & 0o777).toBe(0o600) // Windows has no Unix modes; the user folder's ACL protects it
   const again = new Clearance({ file, allowFrom: () => [] })
   expect(again.levelOf('guest')).toMatchObject({ level: 2, record: { note: 'music helper', name: 'guestname', by: 'owner' } })
   expect(again.levelOf('guest2').level).toBe(0)
@@ -282,7 +282,7 @@ test('records kept under a key in access.json leave its other keys alone', () =>
   expect(disk.allowFrom).toEqual(['paired'])
   expect(disk.dmPolicy).toBe('pairing')
   expect(disk.clearance.users.guest.level).toBe(4)
-  expect(statSync(file).mode & 0o777).toBe(0o600)
+  if (process.platform !== 'win32') expect(statSync(file).mode & 0o777).toBe(0o600) // Windows has no Unix modes; the user folder's ACL protects it
   expect(c.levelOf('paired').level).toBe(3)
 })
 

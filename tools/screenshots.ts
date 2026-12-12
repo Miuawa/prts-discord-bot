@@ -11,13 +11,15 @@
 // PRTS's custom emoji), loaded from the wiki and the asset CDN. Hierda OK'd game art in the
 // README on 2026-12-07 (fan project; art © Hypergryph/Yostar).
 //   bun run screenshots --no-art        leave every picture out, like before
-import { mkdirSync, rmSync, writeFileSync } from 'fs'
+import { existsSync, mkdirSync, rmSync, writeFileSync } from 'fs'
 import { tmpdir } from 'os'
 import { join } from 'path'
+import { pathToFileURL } from 'url'
 import { type Case, fakeInteraction } from './fake-interaction.ts'
 
 const ROOT = join(import.meta.dir, '..')
 const OUT = join(ROOT, 'docs', 'screenshots')
+const WIN = process.platform === 'win32'
 
 const { handleArk } = await import('../src/ark.ts')
 const { handleArkPlus, ensurePlus } = await import('../src/arkplus.ts')
@@ -156,7 +158,12 @@ function page(caption: string, replies: any[]): string {
 
 function browser(): string | undefined {
   const pick = [process.env.PRTS_SCREENSHOT_BROWSER, 'firefox', 'zen-browser', 'librewolf'].filter(Boolean) as string[]
-  return pick.find(b => Bun.which(b))
+  if (WIN) {
+    // Windows installers don't put browsers on PATH.
+    const dirs = [process.env.ProgramFiles, process.env.LOCALAPPDATA].filter(Boolean) as string[]
+    for (const exe of ['Mozilla Firefox\\firefox.exe', 'Zen Browser\\zen.exe', 'LibreWolf\\librewolf.exe']) pick.push(...dirs.map(d => join(d, exe)))
+  }
+  return pick.find(b => existsSync(b) || Bun.which(b))
 }
 
 const args = process.argv.slice(2)
@@ -232,9 +239,9 @@ for (const c of CASES) {
     continue
   }
   const png = join(OUT, `${c.name}.png`)
-  const r = Bun.spawnSync([exe, '--headless', '--no-remote', '--profile', profile, '--window-size=1280', '--screenshot', png, `file://${file}`], { stderr: 'pipe', stdout: 'pipe' })
+  const r = Bun.spawnSync([exe, '--headless', '--no-remote', '--profile', profile, '--window-size=1280', '--screenshot', png, pathToFileURL(file).href], { stderr: 'pipe', stdout: 'pipe' })
   rmSync(file)
-  if (r.exitCode === 0) Bun.spawnSync(['python3', '-I', '-c', TRIM, png])
+  if (r.exitCode === 0) Bun.spawnSync([...(WIN ? ['py', '-3'] : ['python3']), '-I', '-c', TRIM, png])
   console.log(r.exitCode === 0 ? `png      ${png}` : `FAILED   ${c.name}: ${r.stderr.toString().slice(-300)}`)
 }
 if (exe) rmSync(profile, { recursive: true, force: true })
