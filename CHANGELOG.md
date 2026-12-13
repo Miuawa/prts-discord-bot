@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.3.1 (2026-12-13)
+
 ### Added
 - `/operator` has a **Skills** button: one skill per page with its icon, how it activates and
   recovers SP, SP cost and initial SP, duration and the effect, with buttons for Lv7 and
@@ -17,6 +19,10 @@
   The PRTS Control logo now ships with the repo.
 
 ### Fixed
+- `/music`: PRTS joined the voice channel and stayed silent when YouTube refused a song for a
+  moment (HTTP 403). A refused song is now asked for again, up to three tries, the last one
+  through another YouTube player. A song that still fails says why on its panel and in the log.
+  A YouTube connection that hangs is dropped after 5 seconds instead of 20.
 - Windows: the daily story index refresh (`PRTS_STORY_REFRESH_CMD`) runs through `cmd.exe`, so
   `/story` picks up new stories there too (it needed a Linux shell).
 

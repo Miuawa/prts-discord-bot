@@ -201,6 +201,7 @@ export type GuildState = {
   resource?: AudioResource
   loop: 'off' | 'track' | 'queue'
   proc?: ChildProcess
+  failed?: string // why the current song's download failed
   channel?: { send: (o: any) => Promise<Message> }
   panel?: Message
   timer?: ReturnType<typeof setInterval>

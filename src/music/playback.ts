@@ -36,16 +36,13 @@ import { readdirSync, statSync, mkdirSync, readFileSync, writeFileSync } from 'f
 import { join, relative, extname, basename, dirname } from 'path'
 import { ROOT, CACHE_DIR } from '../paths.ts'
 import { refreshPanel } from './panel.ts'
-import { AUTHOR, COLOR, FOOTER, type GuildState, type Played, type Track, YTDLP, fmt, len, link, pushHistory, short, states } from './state.ts'
+import { linkStream } from './stream.ts'
+import { AUTHOR, COLOR, FOOTER, type GuildState, type Played, type Track, fmt, len, link, pushHistory, short, states } from './state.ts'
 
 // ---------- playback ----------
 export function makeResource(st: GuildState, t: Track): AudioResource {
   if (t.kind === 'file') return createAudioResource(t.ref)
-  const proc = spawn(YTDLP, ['-f', 'bestaudio/best', '--no-playlist', '--no-warnings', '-q', '-o', '-', t.ref], { windowsHide: true })
-  proc.on('error', e => process.stderr.write(`prts music: yt-dlp failed: ${e}\n`))
-  proc.stderr.on('data', () => {})
-  st.proc = proc
-  return createAudioResource(proc.stdout!, { inputType: StreamType.Arbitrary })
+  return createAudioResource(linkStream(st, t.ref), { inputType: StreamType.Arbitrary })
 }
 
 export function killProc(st: GuildState) {
@@ -71,12 +68,13 @@ export function finishCurrent(guildId: string, st: GuildState): Played | undefin
 
 // The panel of a song that is over becomes a one-line log entry without buttons,
 // so old panels never sit there frozen on "NOW PLAYING".
-export function retirePanel(st: GuildState, e?: Played): void {
+export function retirePanel(st: GuildState, e?: Played, failed?: string): void {
   const old = st.panel
   st.panel = undefined
   if (!old) return
   const emb = new EmbedBuilder().setColor(COLOR.idle)
   if (e) emb.setDescription(`${e.skipped ? '⏭ Skipped' : '✔ Played'} · ${link(e.title, e.url, 80)}${e.requester ? ` · ${e.requester}` : ''} · \`${len(e)}\``)
+  else if (failed) emb.setDescription(`⚠ Playback failed. I apologize. (${short(failed, 260)})`)
   else emb.setDescription('Track ended.')
   void old.edit({ embeds: [emb], components: [] }).catch(() => {})
 }
@@ -126,7 +124,10 @@ export function playNext(guildId: string): void {
   // count, so a broken link can't spin in a fast fail-and-retry cycle.
   const silent = st.loop !== 'off' && !!st.current && (st.resource?.playbackDuration ?? 0) > 5000
   const wasSkipped = !!st.skipped
+  const ended = st.current
   const done = silent ? undefined : finishCurrent(guildId, st)
+  const failed = st.failed && ended ? `${short(ended.title, 80)}: ${st.failed}` : undefined
+  st.failed = undefined
   if (silent) st.skipped = false
   let next: Track | undefined
   if (silent && st.loop === 'track' && !wasSkipped) next = st.current
@@ -137,10 +138,11 @@ export function playNext(guildId: string): void {
   st.current = next
   st.resource = undefined
   if (!next) {
+    if (failed && !done) retirePanel(st, undefined, failed)
     void endSession(guildId, st, 'Queue empty. All systems operational.')
     return
   }
-  if (!silent) retirePanel(st, done)
+  if (!silent) retirePanel(st, done, failed)
   try {
     st.resource = makeResource(st, next)
     st.player.play(st.resource)
