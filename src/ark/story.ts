@@ -61,11 +61,15 @@ export async function runShell(cmd: string, timeoutMs: number): Promise<{ out: s
   const win = process.platform === 'win32'
   // With /s, cmd.exe strips only the outer quotes, so quoted paths inside the command survive.
   const argv = win ? ['cmd.exe', '/d', '/s', '/c', `"${cmd}"`] : ['sh', '-c', cmd]
-  const proc = Bun.spawn(argv, { stdout: 'pipe', stderr: 'pipe', windowsHide: true, windowsVerbatimArguments: win })
+  const proc = Bun.spawn(argv, { stdout: 'pipe', stderr: 'pipe', windowsHide: true, windowsVerbatimArguments: win, detached: !win })
   const timer = setTimeout(() => {
-    // Killing cmd.exe alone would leave the command itself running: end the whole tree.
+    // Killing the shell alone would leave the command itself running: end the whole tree.
     if (win) Bun.spawn(['taskkill.exe', '/pid', String(proc.pid), '/t', '/f'], { stdout: 'ignore', stderr: 'ignore', windowsHide: true })
-    else proc.kill()
+    else {
+      try {
+        process.kill(-proc.pid) // detached above made the shell lead its own process group
+      } catch {} // already gone
+    }
   }, timeoutMs)
   const [out, err, code] = await Promise.all([new Response(proc.stdout).text(), new Response(proc.stderr).text(), proc.exited])
   clearTimeout(timer)

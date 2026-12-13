@@ -25,6 +25,7 @@
   A YouTube connection that hangs is dropped after 5 seconds instead of 20.
 - Windows: the daily story index refresh (`PRTS_STORY_REFRESH_CMD`) runs through `cmd.exe`, so
   `/story` picks up new stories there too (it needed a Linux shell).
+- A story refresh that runs too long is now really stopped on Linux, not only its shell.
 
 ### For developers
 - `bun run screenshots` works on Windows, and the tests no longer expect Unix file modes there.
