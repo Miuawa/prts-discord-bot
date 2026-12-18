@@ -13,7 +13,8 @@
 - PRTS Control has one **Model** row instead of separate Local model and Claude narrator rows,
   with **Backends...** to switch backends on and off and set their order (saved in
   `cache/models.json`, which the bot re-reads at its next message).
-- PRTS Control has a **Look** switch: the PRTS theme or the normal windows of your desktop.
+- PRTS Control has a **Settings...** button (also in the tray menu) with how PRTS addresses you
+  and the **Look**: the PRTS theme or the normal windows of your desktop.
 
 ### Changed
 - An Anthropic backend without an API key is now skipped (with a note in `/status`) instead of
@@ -25,8 +26,7 @@
   bar on Windows. The header greets you with PRTS's own lines from the story, by name if you set
   one (`PRTS_CONTROL_NAME` or `settings.json`, see modules/control/README.md), and the Status
   report reads "Verified. All systems operational." when all is well.
-- PRTS Control calls you "Doctor" by default. **Name...** in the window (and "How PRTS addresses
-  you..." in the tray menu) switches to the signed-in account's name or a name you type.
+- PRTS Control calls you "Doctor" by default. **Settings...** in the window (and in the tray menu) switches to the signed-in account's name or a name you type.
 - PRTS Control's "needs PyQt6" message names the Python that could not load it.
 
 ## 0.3.1 (2026-12-13)

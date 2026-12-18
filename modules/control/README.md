@@ -43,12 +43,12 @@ needs no `PRTS_MODULES` entry, and works whether or not other modules are enable
   does in the story ("Good morning, Doctor.", "Good afternoon, Doctor.", "Welcome home,
   Doctor."), and the Status report says "Verified. All systems operational." when nothing needs
   attention (PRTS's line in *Pignus*). Logs open in a terminal-black view.
-- **Look**: the dropdown in the header (or Look in the tray menu) switches between the PRTS
-  theme and **System**, the normal windows of your desktop (its own style, font and light or
+- **Settings...** (top right of the window, or "Settings (name, look)..." in the tray menu)
+  holds how PRTS addresses you and the look.
+- **Look**: under Settings, the PRTS theme or **System**, the normal windows of your desktop (its own style, font and light or
   dark mode). Saved as `"theme"` in `settings.json` (below); `PRTS_CONTROL_THEME=prts|system`
   wins over it.
-- **How PRTS addresses you**: "Doctor" by default, as in the game. Press **Name...** in the
-  window (or "How PRTS addresses you..." in the tray menu) to pick Doctor, the name of whoever is
+- **How PRTS addresses you**: "Doctor" by default, as in the game. Under **Settings...**, pick Doctor, the name of whoever is
   signed in to the computer, or a name you type. It is saved as `"name"` in `settings.json` next
   to your `services.json` (`~/.config/prts-control/settings.json`,
   `%APPDATA%\prts-control\settings.json`; `"@account"` means the signed-in user).

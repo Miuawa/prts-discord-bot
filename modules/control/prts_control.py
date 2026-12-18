@@ -1256,17 +1256,20 @@ class CleanupDialog(QDialog):
                 "chatLogDays": self.chats.value(), "logMaxMB": self.logs.value(), "sweepMinutes": self.every.value()}
 
 
-class NameDialog(QDialog):
-    """How PRTS addresses you: Doctor (as in the game), your account name, or a name you type."""
+class SettingsDialog(QDialog):
+    """PRTS Control's settings: how PRTS addresses you (Doctor, your account name, or a name you
+    type) and the look (the PRTS theme or the desktop's normal windows)."""
 
     def __init__(self, parent):
         super().__init__(parent)
-        self.setWindowTitle("PRTS · Identity")
+        self.setWindowTitle("PRTS · Settings")
         lay = QVBoxLayout(self)
-        head = QLabel("PRTS · IDENTITY")
+        lay.setSpacing(8)
+        head = QLabel("PRTS · SETTINGS")
         head.setObjectName("kicker")
         head.setFont(ui_font(9, True, 2))
         lay.addWidget(head)
+        lay.addWidget(section_label("Name"))
         intro = QLabel("How should PRTS address you?")
         lay.addWidget(intro)
         current = name_setting()
@@ -1277,14 +1280,35 @@ class NameDialog(QDialog):
         self.text.setPlaceholderText("for example Amiya")
         self.text.textEdited.connect(lambda _: self.custom.setChecked(True))
         {"Doctor": self.doctor, ACCOUNT: self.account}.get(current, self.custom).setChecked(True)
-        lay.addWidget(self.doctor)
-        lay.addWidget(self.account)
+        names = QWidget()  # its own widget, so these radios and the Look ones are separate choices
+        nl = QVBoxLayout(names)
+        nl.setContentsMargins(0, 0, 0, 0)
+        nl.addWidget(self.doctor)
+        nl.addWidget(self.account)
         row = QHBoxLayout()
         row.addWidget(self.custom)
         row.addWidget(self.text, 1)
-        lay.addLayout(row)
+        nl.addLayout(row)
+        lay.addWidget(names)
         if os.environ.get("PRTS_CONTROL_NAME"):
             note = QLabel("PRTS_CONTROL_NAME is set, so it wins over this choice.")
+            note.setObjectName("dim")
+            lay.addWidget(note)
+        lay.addSpacing(6)
+        lay.addWidget(section_label("Look"))
+        self.looks = {}
+        group = QWidget()
+        gl = QVBoxLayout(group)
+        gl.setContentsMargins(0, 0, 0, 0)
+        for key, text in THEMES:
+            b = QRadioButton({"prts": "PRTS (dark, PRTS red, the game's style)",
+                              "system": "System (the normal windows of this computer)"}.get(key, text))
+            b.setChecked(key == THEME["name"])
+            gl.addWidget(b)
+            self.looks[key] = b
+        lay.addWidget(group)
+        if os.environ.get("PRTS_CONTROL_THEME"):
+            note = QLabel("PRTS_CONTROL_THEME is set, so it wins over this choice at the next start.")
             note.setObjectName("dim")
             lay.addWidget(note)
         buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel)
@@ -1299,6 +1323,9 @@ class NameDialog(QDialog):
         if self.custom.isChecked() and self.text.text().strip():
             return self.text.text().strip()[:40]
         return "Doctor"
+
+    def look(self):
+        return next((k for k, b in self.looks.items() if b.isChecked()), THEME["name"])
 
     def showEvent(self, ev):
         dark_titlebar(self)
@@ -1513,17 +1540,11 @@ class Window(QWidget):
         for w in (kicker, self.greeting, self.clock):
             titles.addWidget(w)
         head.addLayout(titles, 1)
-        who = QPushButton("Name...")
-        who.setToolTip("How PRTS addresses you: Doctor, your account name, or a name you choose")
-        who.clicked.connect(app.set_name)
-        look = QComboBox()
-        look.setToolTip("The look of PRTS Control: the PRTS theme, or the normal windows of this desktop")
-        for key, text in THEMES:
-            look.addItem(f"Look: {text}", key)
-        look.setCurrentIndex([k for k, _ in THEMES].index(THEME["name"]))
-        look.activated.connect(lambda i: app.set_theme(THEMES[i][0]))
-        head.addWidget(look, 0, Qt.AlignmentFlag.AlignTop)
-        head.addWidget(who, 0, Qt.AlignmentFlag.AlignTop)
+        settings = QPushButton("Settings...")
+        settings.setToolTip("How PRTS addresses you (Doctor, your account name or a name you choose),\n"
+                            "and the look: the PRTS theme or the normal windows of this computer")
+        settings.clicked.connect(app.open_settings)
+        head.addWidget(settings, 0, Qt.AlignmentFlag.AlignTop)
         outer.addLayout(head)
         red = QFrame()
         red.setObjectName("redline")
@@ -1878,14 +1899,7 @@ class Control:
         self.menu.addAction(f"Run PRTS on {THIS_DEVICE} (take over)", self.take_over)
         self.menu.addAction("Back up now", self.backup_now)
         self.menu.addAction("Open PRTS Control", self.show_window)
-        self.menu.addAction("How PRTS addresses you...", self.set_name)
-        look = self.menu.addMenu("Look")
-        self.theme_actions = {}
-        for key, text in THEMES:
-            a = look.addAction(text, lambda key=key: self.set_theme(key))
-            a.setCheckable(True)
-            a.setChecked(key == THEME["name"])
-            self.theme_actions[key] = a
+        self.menu.addAction("Settings (name, look)...", self.open_settings)
         self.menu.addAction("Quit (services keep running)", qapp.quit)
         self.tray.setContextMenu(self.menu)
         self.tray.activated.connect(self.on_activated)
@@ -2049,14 +2063,15 @@ class Control:
         if self.backup.get("dir"):
             BACKEND.open_folder(self.backup["dir"])
 
-    def set_name(self):
+    def open_settings(self):
         parent = self.window if self.window.isVisible() else None
-        dlg = NameDialog(parent)
+        dlg = SettingsDialog(parent)
         if dlg.exec():
             try:
                 save_name(dlg.value())
             except OSError as e:
                 QMessageBox.warning(parent, "PRTS Control", f"Could not save the name: {e}")
+            self.set_theme(dlg.look())
             self.window.refresh(self.states)
 
     # ── the Model row ──
@@ -2170,8 +2185,6 @@ class Control:
         except OSError as e:
             QMessageBox.warning(self.window, "PRTS Control", f"Could not save the look: {e}")
         apply_theme(self.qapp, name)
-        for key, a in self.theme_actions.items():
-            a.setChecked(key == THEME["name"])
         # Rebuild the windows so every font and colour follows the new look.
         for w in self.log_windows.values():
             w.close()
