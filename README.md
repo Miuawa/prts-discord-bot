@@ -47,8 +47,8 @@ recruitment, music and more, plus a PRTS you can talk to, answered by the AI of 
 - **Talk to PRTS.** `/prts` and the "Ask PRTS" message command go to the AI you pick: a
   [Claude Code](https://code.claude.com) session on your PC (with a Claude Pro/Max plan), the
   Anthropic API, or any OpenAI-compatible model, including one you run yourself. Local models
-  can search the web and read links (`PRTS_WEB_SEARCH=on`), and with `PRTS_BACKEND=auto` a local
-  model takes over when the Claude narrator stops answering *(work in progress)*.
+  can search the web and read links (`PRTS_WEB_SEARCH=on`). Line up several in priority order
+  (`PRTS_BACKENDS`, or PRTS Control's Model row): when one is down or fails, the next answers.
 - **Music and voice lines.** `/music` plays local files, uploads, anything `yt-dlp` plays, with
   lyrics; `/music voice` plays official operator voice lines.
 - **Real-time logging.** "Log to PRTS" saves one message, `/log` records a whole conversation,
@@ -60,6 +60,9 @@ recruitment, music and more, plus a PRTS you can talk to, answered by the AI of 
 - **Runs where you are.** Linux (systemd user units, or [Docker](docs/docker.md)) and Windows
   (batch/PowerShell launchers). Install it on several devices: only one runs at a time, and
   PRTS asks you in Discord which one ([One copy at a time](#one-copy-at-a-time)).
+- **PRTS Control.** A tray app for Windows and Linux: start and stop the bot and its AI,
+  choose and order the AI backends, live logs, backups, clean-up and switching devices, in the
+  PRTS look or as a plain Windows 11 app. See [PRTS Control](#prts-control).
 
 ## Screenshots
 
@@ -79,6 +82,15 @@ recruitment, music and more, plus a PRTS you can talk to, answered by the AI of 
 </table>
 
 <sub>Real replies, drawn by <code>bun run screenshots</code> (no Discord needed). Game art © Hypergryph/Yostar.</sub>
+
+<table>
+<tr>
+<td width="50%"><img src="docs/screenshots/control-prts.png" alt="PRTS Control in the PRTS look: Model, Discord bot, terminal registry, backups and clean-up rows with red diamonds"></td>
+<td width="50%"><img src="docs/screenshots/control-system.png" alt="PRTS Control in the System look: the same window as a plain Windows 11 app with green status dots"></td>
+</tr>
+</table>
+
+<sub>[PRTS Control](#prts-control), the desktop app, in its two looks: PRTS and System.</sub>
 
 ## Commands
 
@@ -226,7 +238,7 @@ Every time it starts, Claude Code asks you to confirm "Loading development chann
 choose **"I am using this for local development"** (one keypress). The launchers below start
 it the same way; on Linux, answer the prompt in the tmux session
 (`tmux attach -t prts-narrator`). Until you confirm, the narrator is not connected; with
-`auto`, the fallback model answers meanwhile. Run `claude` once in the folder first to sign
+a fallback backend answers meanwhile. Run `claude` once in the folder first to sign
 in, trust the folder and enable the `discord` MCP server (see [Troubleshooting](#troubleshooting)).
 
 **Anthropic API**:
@@ -320,7 +332,7 @@ their own server. Opted-in channels (`groups` in `access.json`) keep their own r
 linux/install.sh                        # renders the units into ~/.config/systemd/user, creates .env
 systemctl --user enable --now prts-bot.service
 systemctl --user enable --now prts-backup.timer    # nightly backup of settings and saved data
-# Only for the claude-code (or auto) backend:
+# Only when the Claude narrator is one of your backends:
 systemctl --user enable --now prts-narrator.service           # Claude Code narrator in tmux
 systemctl --user enable --now prts-narrator-restart.timer     # fresh narrator session at 05:00 (confirm its prompt)
 # Only for a local model on llama.cpp:
@@ -333,7 +345,7 @@ loginctl enable-linger "$USER"          # optional: keep running while logged ou
   llama.cpp packages ship, which starts without a model on another port. Set `LLAMA_MODEL`
   (and `LLAMA_HOST`, `LLAMA_PORT`) in `.env` first.
   Units of enabled modules (`modules/<name>/linux/systemd/`) are installed too.
-- To switch services on and off from the desktop, install the [`control`](modules/control/README.md) module.
+- To switch services on and off from the desktop, install [PRTS Control](#prts-control).
 - Watch the narrator: `tmux attach -t prts-narrator` (detach with `Ctrl-b d`).
 - Logs: `journalctl --user -u prts-bot -f`, `logs/narrator.log`.
 - `linux/restart-bot.sh` restarts only the bot; `linux/restart-narrator.sh` saves the chat
@@ -347,9 +359,9 @@ narrator and any local model stay on the host).
 
 ### Windows
 
-> [!WARNING]
-> The Windows scripts were adapted for this release but have not been tested on Windows yet.
-> Reports and fixes are welcome.
+> [!NOTE]
+> Windows support is newer than Linux: the bot and PRTS Control run on Windows 11, but not every
+> script has been tried there yet. Reports and fixes are welcome.
 
 - `windows\start-bot.bat` runs the bot in a restart loop (log in `logs\bot.log`). That's all an
   API-only setup needs.
@@ -358,11 +370,49 @@ narrator and any local model stay on the host).
 - `windows\stop-bot.bat`, `windows\stop-narrator.bat` stop them. `stop-bot.bat` asks the bot to
   shut down cleanly first, so another device can take over at once.
 - `windows\takeover-bot.bat` starts PRTS here even if another device runs it (that one hands over).
-- PRTS Control for Windows (tray app): see [modules/control](modules/control/README.md#windows).
+- PRTS Control for Windows (tray app): see [PRTS Control](#prts-control).
 - `powershell -File windows\register-tasks.ps1` registers the narrator watchdog (every 5 min)
   and a fresh narrator session at 05:00.
 - After every narrator start (including the watchdog and the 05:00 restart), confirm Claude
   Code's "Loading development channels" prompt in the narrator window.
+
+### PRTS Control
+
+A tray icon and window (Python with PyQt6, Linux and Windows) for everything above without a
+terminal. Click the tray icon to open the window; right-click it for a quick menu.
+
+```bash
+modules/control/linux/install.sh          # Linux: app menu entry + start at login (needs python-pyqt6)
+```
+
+```powershell
+powershell -ExecutionPolicy Bypass -File modules\control\windows\install.ps1   # Windows: Start menu + start at login
+```
+
+- **Model**: one row for every AI backend. **Backends...** switches on the Claude narrator, the
+  local model, a hosted OpenAI-compatible API and the Anthropic API, and sets their order; the
+  bot uses the first that is available and falls back down the list (saved in
+  `cache/models.json`, picked up at the next message, keys stay in `.env`). Start / Stop and
+  Start on login act on the backends that run on this computer, and the row's **Logs** window
+  has the narrator's terminal.
+- **Discord bot**: Start / Stop (it asks first), Start on login, live **Logs**.
+- **Terminal registry**: which device runs PRTS, with **Take over** ([One copy at a time](#one-copy-at-a-time)).
+- **Backups** and **Clean-up**: see [Backups](#backups) and [Clean-up](#clean-up).
+- **Settings...**: how PRTS addresses you (Doctor by default, your account name, or a name you
+  type) and the **Look**: PRTS (near-black, PRTS red, the diamond from PRTS's mainframe) or
+  **System** (your desktop's own controls, light or dark mode and accent colour, green / yellow /
+  grey status dots).
+- Logs open in a live view with a level filter, text filter, Pause and Copy all.
+
+<table>
+<tr>
+<td width="62%"><img src="docs/screenshots/control-prts-backends.png" alt="The Backends window: Claude narrator, Local model and Hosted API switched on in that order, Anthropic API off"></td>
+<td width="38%"><img src="docs/screenshots/control-system-settings.png" alt="The Settings window in the System look: name choices and the PRTS or System look"></td>
+</tr>
+</table>
+
+Pick the services it shows in `services.json` (details, Windows differences and the logo:
+[modules/control/README.md](modules/control/README.md)).
 
 ### Backups
 
@@ -463,7 +513,7 @@ them by purpose. Module settings are in each module's README.
 | `PRTS_TERMINAL_STYLE` | `off` | `on` makes the terminal look (work in progress) the default for people who never chose with `/preferences terminal`. |
 | `PRTS_EMOJI` | `on` | `off` stops PRTS from uploading its custom emoji (class icons, stars, LMD, materials) to its own Discord application; cards then show plain text. |
 | `PRTS_WEB_SEARCH` | `off` | `on` lets local and other API models search the web and read links (Exa's free hosted search, no key). |
-| `PRTS_NARRATOR_WAIT`, `PRTS_NARRATOR_RETRY` | `90`, `15` | With `PRTS_BACKEND=auto`: seconds of narrator silence before the fallback model answers, and minutes it keeps answering. |
+| `PRTS_NARRATOR_WAIT`, `PRTS_NARRATOR_RETRY` | `90`, `15` | When the narrator has a backend after it in the list (`auto`, `PRTS_BACKENDS`, PRTS Control): seconds of narrator silence before the next backend answers, and minutes it keeps answering. |
 | `PRTS_BACKEND` | `claude-code` | Who answers `/prts`: `claude-code`, `anthropic`, `openai-compatible`, `auto`. |
 | `PRTS_BACKENDS` | (unset) | Several backends in priority order with fallback, e.g. `claude-code,local,api,anthropic`; wins over `PRTS_BACKEND`. PRTS Control's `cache/models.json` wins over both. |
 | `PRTS_ROUTE_RETRY` | `5` | Minutes a backend whose call failed is skipped before it is tried again. |
@@ -511,7 +561,7 @@ from elsewhere goes into `modules/<name>/`. To write your own, see [docs/modules
 
 | Module | What it does | Guide |
 |---|---|---|
-| `control` | Desktop tool (Linux): a tray icon and window to start, stop and autostart the bot, the Claude Code narrator and the local model. Not loaded by the bot; install it with its script. | [modules/control/README.md](modules/control/README.md) |
+| `control` | [PRTS Control](#prts-control), a desktop tool (Linux and Windows): a tray icon and window to start, stop and autostart the bot and its AI backends, with live logs. Not loaded by the bot; install it with its script. | [modules/control/README.md](modules/control/README.md) |
 
 The roleplay module (`/rp`) was removed on 2026-12-01 for a rework; its last version is the
 git tag `roleplay-module-v1`.
