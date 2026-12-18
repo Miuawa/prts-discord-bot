@@ -552,7 +552,7 @@ try:
     from PyQt6.QtWidgets import (QApplication, QSystemTrayIcon, QMenu, QWidget, QLabel, QPushButton,
                                  QCheckBox, QGridLayout, QVBoxLayout, QHBoxLayout, QMessageBox, QFrame,
                                  QPlainTextEdit, QComboBox, QLineEdit, QDialog, QFormLayout,
-                                 QSpinBox, QDialogButtonBox)
+                                 QSpinBox, QDialogButtonBox, QRadioButton)
 except ImportError:
     try:
         from PySide6.QtCore import Qt, QTimer, QLockFile, QDir, QProcess, QPointF
@@ -560,10 +560,11 @@ except ImportError:
         from PySide6.QtWidgets import (QApplication, QSystemTrayIcon, QMenu, QWidget, QLabel, QPushButton,
                                        QCheckBox, QGridLayout, QVBoxLayout, QHBoxLayout, QMessageBox, QFrame,
                                        QPlainTextEdit, QComboBox, QLineEdit, QDialog, QFormLayout,
-                                 QSpinBox, QDialogButtonBox)
+                                 QSpinBox, QDialogButtonBox, QRadioButton)
     except ImportError:
         if WINDOWS:
-            msg = "PRTS Control needs PyQt6. Install it with:\n\n  py -m pip install --user PyQt6\n\nor run modules\\control\\windows\\install.ps1."
+            msg = ("PRTS Control needs PyQt6, and this Python can't load it:\n" + sys.executable + "\n\nInstall it with:\n\n"
+                   "  py -m pip install --user PyQt6\n\nor run modules\\control\\windows\\install.ps1.")
         else:
             msg = ("PRTS Control needs PyQt6 (or PySide6). Install it from your distribution, for example\n"
                    "  Arch: sudo pacman -S python-pyqt6    Debian/Ubuntu: sudo apt install python3-pyqt6\n"
@@ -630,6 +631,10 @@ QCheckBox::indicator {{ width: 11px; height: 11px; border: 1px solid #55555e; ba
 QCheckBox::indicator:hover {{ border-color: {RED}; }}
 QCheckBox::indicator:checked {{ background: {RED}; border-color: {RED}; }}
 QCheckBox:disabled {{ color: #4e4e56; }}
+QRadioButton {{ background: transparent; spacing: 6px; }}
+QRadioButton::indicator {{ width: 9px; height: 9px; border: 1px solid #55555e; border-radius: 5px; background: {BG}; }}
+QRadioButton::indicator:hover {{ border-color: {RED}; }}
+QRadioButton::indicator:checked {{ background: {RED}; border-color: {RED}; }}
 QComboBox, QLineEdit, QSpinBox {{ background: #18181c; border: 1px solid #3a3a42; padding: 4px 8px; color: {TEXT};
     selection-background-color: {RED}; }}
 QComboBox:hover, QLineEdit:focus, QSpinBox:focus {{ border-color: {RED}; }}
@@ -756,13 +761,56 @@ def status_icon(color, size=64, lit=True):
     return QIcon(pm)
 
 
-def owner_name():
-    """Who PRTS greets: PRTS_CONTROL_NAME, or "name" in prts-control/settings.json, else "Doctor"."""
+SETTINGS_FILE = CONFIG_HOME / "prts-control" / "settings.json"
+ACCOUNT = "@account"  # "name" value: use the name of whoever is signed in to this computer
+
+
+def account_name():
+    """The signed-in user's display name (Windows: the account's full name; Linux: the GECOS name), else the login name."""
+    import getpass
+    try:
+        if os.name == "nt":
+            import ctypes
+            size = ctypes.c_ulong(256)
+            buf = ctypes.create_unicode_buffer(256)
+            if ctypes.windll.secur32.GetUserNameExW(3, buf, ctypes.byref(size)) and buf.value.strip():  # NameDisplay
+                return buf.value.strip()
+        else:
+            import pwd
+            full = pwd.getpwuid(os.getuid()).pw_gecos.split(",")[0].strip()
+            if full:
+                return full
+    except Exception:  # noqa: any failure falls back to the login name
+        pass
+    try:
+        return getpass.getuser()
+    except Exception:  # noqa
+        return "Doctor"
+
+
+def name_setting():
+    """The saved choice: "Doctor" (default), ACCOUNT, or a name the user typed."""
     name = os.environ.get("PRTS_CONTROL_NAME")
     if not name:
-        cfg = read_json(CONFIG_HOME / "prts-control" / "settings.json") or {}
+        cfg = read_json(SETTINGS_FILE)
         name = cfg.get("name") if isinstance(cfg, dict) else None
-    return str(name).strip() or "Doctor" if name else "Doctor"
+    return str(name).strip() if name and str(name).strip() else "Doctor"
+
+
+def owner_name():
+    """Who PRTS greets: PRTS_CONTROL_NAME, or "name" in prts-control/settings.json, else "Doctor"."""
+    name = name_setting()
+    return account_name() if name == ACCOUNT else name
+
+
+def save_name(name):
+    cfg = read_json(SETTINGS_FILE)
+    cfg = cfg if isinstance(cfg, dict) else {}
+    cfg["name"] = name
+    SETTINGS_FILE.parent.mkdir(parents=True, exist_ok=True)
+    tmp = SETTINGS_FILE.with_suffix(".tmp")
+    tmp.write_text(json.dumps(cfg, indent=1) + "\n", encoding="utf-8")
+    os.replace(tmp, SETTINGS_FILE)
 
 
 def greeting(name):
@@ -1042,6 +1090,55 @@ class CleanupDialog(QDialog):
                 "chatLogDays": self.chats.value(), "logMaxMB": self.logs.value(), "sweepMinutes": self.every.value()}
 
 
+class NameDialog(QDialog):
+    """How PRTS addresses you: Doctor (as in the game), your account name, or a name you type."""
+
+    def __init__(self, parent):
+        super().__init__(parent)
+        self.setWindowTitle("PRTS · Identity")
+        lay = QVBoxLayout(self)
+        head = QLabel("PRTS · IDENTITY")
+        head.setObjectName("kicker")
+        head.setFont(ui_font(9, True, 2))
+        lay.addWidget(head)
+        intro = QLabel("How should PRTS address you?")
+        lay.addWidget(intro)
+        current = name_setting()
+        self.doctor = QRadioButton("Doctor (as in the game)")
+        self.account = QRadioButton(f"My account name ({account_name()})")
+        self.custom = QRadioButton("This name:")
+        self.text = QLineEdit(current if current not in ("Doctor", ACCOUNT) else "")
+        self.text.setPlaceholderText("for example Amiya")
+        self.text.textEdited.connect(lambda _: self.custom.setChecked(True))
+        {"Doctor": self.doctor, ACCOUNT: self.account}.get(current, self.custom).setChecked(True)
+        lay.addWidget(self.doctor)
+        lay.addWidget(self.account)
+        row = QHBoxLayout()
+        row.addWidget(self.custom)
+        row.addWidget(self.text, 1)
+        lay.addLayout(row)
+        if os.environ.get("PRTS_CONTROL_NAME"):
+            note = QLabel("PRTS_CONTROL_NAME is set, so it wins over this choice.")
+            note.setObjectName("dim")
+            lay.addWidget(note)
+        buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel)
+        buttons.accepted.connect(self.accept)
+        buttons.rejected.connect(self.reject)
+        lay.addWidget(buttons)
+        self.setMinimumWidth(380)
+
+    def value(self):
+        if self.account.isChecked():
+            return ACCOUNT
+        if self.custom.isChecked() and self.text.text().strip():
+            return self.text.text().strip()[:40]
+        return "Doctor"
+
+    def showEvent(self, ev):
+        dark_titlebar(self)
+        super().showEvent(ev)
+
+
 def section_label(text):
     """A section heading in the game's style: small red capitals behind a red bar."""
     lab = QLabel(text.upper())
@@ -1097,6 +1194,10 @@ class Window(QWidget):
         for w in (kicker, self.greeting, self.clock):
             titles.addWidget(w)
         head.addLayout(titles, 1)
+        who = QPushButton("Name...")
+        who.setToolTip("How PRTS addresses you: Doctor, your account name, or a name you choose")
+        who.clicked.connect(app.set_name)
+        head.addWidget(who, 0, Qt.AlignmentFlag.AlignTop)
         outer.addLayout(head)
         red = QFrame()
         red.setObjectName("redline")
@@ -1380,6 +1481,7 @@ class Control:
         self.menu.addAction(f"Run PRTS on {THIS_DEVICE} (take over)", self.take_over)
         self.menu.addAction("Back up now", self.backup_now)
         self.menu.addAction("Open PRTS Control", self.show_window)
+        self.menu.addAction("How PRTS addresses you...", self.set_name)
         self.menu.addAction("Quit (services keep running)", qapp.quit)
         self.tray.setContextMenu(self.menu)
         self.tray.activated.connect(self.on_activated)
@@ -1523,6 +1625,16 @@ class Control:
     def open_backup_folder(self):
         if self.backup.get("dir"):
             BACKEND.open_folder(self.backup["dir"])
+
+    def set_name(self):
+        parent = self.window if self.window.isVisible() else None
+        dlg = NameDialog(parent)
+        if dlg.exec():
+            try:
+                save_name(dlg.value())
+            except OSError as e:
+                QMessageBox.warning(parent, "PRTS Control", f"Could not save the name: {e}")
+            self.window.refresh(self.states)
 
     def set_login(self, s, on):
         code, out = BACKEND.set_login(s, on)

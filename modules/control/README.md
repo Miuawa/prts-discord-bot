@@ -32,9 +32,12 @@ needs no `PRTS_MODULES` entry, and works whether or not other modules are enable
   does in the story ("Good morning, Doctor.", "Good afternoon, Doctor.", "Welcome home,
   Doctor."), and the Status report says "Verified. All systems operational." when nothing needs
   attention (PRTS's line in *Pignus*). Logs open in a terminal-black view.
-- **Your name**: PRTS greets you as "Doctor" unless you set one, in `PRTS_CONTROL_NAME` or in
-  `settings.json` next to your `services.json` (`~/.config/prts-control/settings.json`,
-  `%APPDATA%\prts-control\settings.json`): `{ "name": "Amiya" }`.
+- **How PRTS addresses you**: "Doctor" by default, as in the game. Press **Name...** in the
+  window (or "How PRTS addresses you..." in the tray menu) to pick Doctor, the name of whoever is
+  signed in to the computer, or a name you type. It is saved as `"name"` in `settings.json` next
+  to your `services.json` (`~/.config/prts-control/settings.json`,
+  `%APPDATA%\prts-control\settings.json`; `"@account"` means the signed-in user).
+  `PRTS_CONTROL_NAME` wins over it.
 - Tray icon: the PRTS diamond lit red = all running, amber = some running, changing, or PRTS
   runs on another device, grey outline = all off.
   Click it to open the window; right-click for a quick menu.

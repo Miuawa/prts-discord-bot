@@ -10,6 +10,9 @@
   bar on Windows. The header greets you with PRTS's own lines from the story, by name if you set
   one (`PRTS_CONTROL_NAME` or `settings.json`, see modules/control/README.md), and the Status
   report reads "Verified. All systems operational." when all is well.
+- PRTS Control calls you "Doctor" by default. **Name...** in the window (and "How PRTS addresses
+  you..." in the tray menu) switches to the signed-in account's name or a name you type.
+- PRTS Control's "needs PyQt6" message names the Python that could not load it.
 
 ## 0.3.1 (2026-12-13)
 
