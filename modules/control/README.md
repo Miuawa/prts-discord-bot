@@ -24,10 +24,22 @@ needs no `PRTS_MODULES` entry, and works whether or not other modules are enable
   (`journalctl --user -f`), with a level filter (everything, warnings, errors), a text
   filter, Pause, Clear and Copy all. Errors show in red, warnings in yellow. Also in the tray
   menu under Logs.
-- Tray icon color: green = all running, yellow = some running or changing, red = all off.
+- **The PRTS look**, the same on Linux and Windows: near-black panels, PRTS red (`#e0383e`, the
+  colour of the bot's cards and of the glowing diamond on PRTS's mainframe,
+  [arknights.wiki.gg/wiki/PRTS](https://arknights.wiki.gg/wiki/PRTS)) for everything that runs
+  normally, amber for warnings, changes and failures, grey for what is off. Each row has a PRTS
+  diamond: lit red while running, a grey outline while off. The header greets you the way PRTS
+  does in the story ("Good morning, Doctor.", "Good afternoon, Doctor.", "Welcome home,
+  Doctor."), and the Status report says "Verified. All systems operational." when nothing needs
+  attention (PRTS's line in *Pignus*). Logs open in a terminal-black view.
+- **Your name**: PRTS greets you as "Doctor" unless you set one, in `PRTS_CONTROL_NAME` or in
+  `settings.json` next to your `services.json` (`~/.config/prts-control/settings.json`,
+  `%APPDATA%\prts-control\settings.json`): `{ "name": "Amiya" }`.
+- Tray icon: the PRTS diamond lit red = all running, amber = some running, changing, or PRTS
+  runs on another device, grey outline = all off.
   Click it to open the window; right-click for a quick menu.
 - Logo: `modules/control/linux/prts-logo.png` (included) is the app, window and menu icon,
-  with the status color as a small dot in the tray icon's corner. Point `PRTS_CONTROL_ICON`
+  with the status diamond in the tray icon's corner. Point `PRTS_CONTROL_ICON`
   at another square PNG to use your own, and re-run `install.sh` so the app menu entry picks
   it up. See [Logo](#logo) below.
 

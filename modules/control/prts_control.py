@@ -547,16 +547,16 @@ if __name__ == "__main__" and "--status" in sys.argv:
     sys.exit(0)
 
 try:
-    from PyQt6.QtCore import Qt, QTimer, QLockFile, QDir, QProcess
-    from PyQt6.QtGui import QIcon, QPixmap, QPainter, QColor, QAction, QFontDatabase
+    from PyQt6.QtCore import Qt, QTimer, QLockFile, QDir, QProcess, QPointF
+    from PyQt6.QtGui import QIcon, QPixmap, QPainter, QColor, QAction, QFontDatabase, QFont, QPen, QPolygonF
     from PyQt6.QtWidgets import (QApplication, QSystemTrayIcon, QMenu, QWidget, QLabel, QPushButton,
                                  QCheckBox, QGridLayout, QVBoxLayout, QHBoxLayout, QMessageBox, QFrame,
                                  QPlainTextEdit, QComboBox, QLineEdit, QDialog, QFormLayout,
                                  QSpinBox, QDialogButtonBox)
 except ImportError:
     try:
-        from PySide6.QtCore import Qt, QTimer, QLockFile, QDir, QProcess
-        from PySide6.QtGui import QIcon, QPixmap, QPainter, QColor, QAction, QFontDatabase
+        from PySide6.QtCore import Qt, QTimer, QLockFile, QDir, QProcess, QPointF
+        from PySide6.QtGui import QIcon, QPixmap, QPainter, QColor, QAction, QFontDatabase, QFont, QPen, QPolygonF
         from PySide6.QtWidgets import (QApplication, QSystemTrayIcon, QMenu, QWidget, QLabel, QPushButton,
                                        QCheckBox, QGridLayout, QVBoxLayout, QHBoxLayout, QMessageBox, QFrame,
                                        QPlainTextEdit, QComboBox, QLineEdit, QDialog, QFormLayout,
@@ -589,27 +589,135 @@ def from_qt_start(program, args):
     QProcess.startDetached(program, args)
 
 
-GREEN, YELLOW, RED, GREY = "#3fb950", "#f2a33a", "#e5534b", "#8b949e"
-STATE_TEXT = {"active": ("Running", GREEN), "activating": ("Starting...", YELLOW), "reloading": ("Starting...", YELLOW),
-              "deactivating": ("Stopping...", YELLOW), "inactive": ("Off", RED), "failed": ("Failed", RED),
-              "unknown": ("Checking...", GREY)}
-LEVEL_COLOR = {"ok": GREEN, "busy": YELLOW, "warn": YELLOW, "bad": RED, "off": GREY}
+# ───────────────────────────── The PRTS look ─────────────────────────────
+# The same colours as the bot's cards (src/theme.ts): PRTS red, the glow of its mainframe's
+# diamond in the Abyss (arknights.wiki.gg/wiki/PRTS), for everything that runs normally;
+# amber only for warnings, changes and failures; grey for what is off. Near-black panels and
+# a terminal-black log view, after the AMa-10 terminal palette the bot also uses.
+RED, AMBER, GREY = "#e0383e", "#f2a33a", "#6a6a6a"
+BG, PANEL, LINE, TEXT, DIM, TERM_BG = "#0b0b0d", "#131316", "#2a2a30", "#e8e8e8", "#8a8a90", "#050505"
+STATE_TEXT = {"active": ("Running", RED), "activating": ("Starting", AMBER), "reloading": ("Starting", AMBER),
+              "deactivating": ("Stopping", AMBER), "inactive": ("Off", GREY), "failed": ("Failed", AMBER),
+              "unknown": ("Checking", GREY)}
+LIT_STATES = ("active", "activating", "reloading", "failed")
+LEVEL_COLOR = {"ok": RED, "busy": AMBER, "warn": AMBER, "bad": AMBER, "off": GREY}
+FOOTER = "Primitive Rhodes Island Terminal Service"
+# Bahnschrift (Windows 10+) is closest to the game's narrow DIN-like UI type; the rest are fallbacks.
+FONT_FAMILIES = ["Bahnschrift", "Barlow", "Noto Sans", "DejaVu Sans", "Segoe UI"]
+
+STYLE = f"""
+QWidget {{ background: {BG}; color: {TEXT}; }}
+QLabel {{ background: transparent; }}
+QToolTip {{ background: {PANEL}; color: {TEXT}; border: 1px solid {RED}; padding: 4px; }}
+QFrame#panel {{ background: {PANEL}; border: 1px solid {LINE}; }}
+QFrame#panel QLabel, QFrame#panel QCheckBox {{ background: transparent; }}
+QFrame#redline {{ background: {RED}; border: none; max-height: 2px; min-height: 2px; }}
+QFrame#hline {{ background: {LINE}; border: none; max-height: 1px; min-height: 1px; }}
+QLabel#section {{ color: {RED}; border-left: 3px solid {RED}; padding-left: 7px; font-weight: 600; }}
+QLabel#kicker {{ color: {RED}; font-weight: 600; }}
+QLabel#dim, QLabel#footer {{ color: {DIM}; }}
+QLabel#greeting {{ font-size: 17pt; font-weight: 600; }}
+QLabel#badge {{ border: 1px solid; padding: 1px 7px; font-weight: 600; }}
+QPushButton {{ background: #18181c; border: 1px solid #3a3a42; padding: 5px 14px; color: {TEXT}; }}
+QPushButton:hover {{ border-color: {RED}; }}
+QPushButton:pressed {{ background: {RED}; color: {BG}; }}
+QPushButton:disabled {{ color: #4e4e56; border-color: #24242a; background: #111114; }}
+QPushButton[role="primary"] {{ background: {RED}; border-color: {RED}; color: #ffffff; font-weight: 600; }}
+QPushButton[role="primary"]:hover {{ background: #f04a50; }}
+QPushButton[role="primary"]:disabled {{ background: #3a1a1c; border-color: #3a1a1c; color: #7a5a5c; }}
+QCheckBox {{ background: transparent; spacing: 6px; }}
+QCheckBox::indicator {{ width: 11px; height: 11px; border: 1px solid #55555e; background: {BG}; }}
+QCheckBox::indicator:hover {{ border-color: {RED}; }}
+QCheckBox::indicator:checked {{ background: {RED}; border-color: {RED}; }}
+QCheckBox:disabled {{ color: #4e4e56; }}
+QComboBox, QLineEdit, QSpinBox {{ background: #18181c; border: 1px solid #3a3a42; padding: 4px 8px; color: {TEXT};
+    selection-background-color: {RED}; }}
+QComboBox:hover, QLineEdit:focus, QSpinBox:focus {{ border-color: {RED}; }}
+QComboBox QAbstractItemView {{ background: {PANEL}; border: 1px solid {LINE}; selection-background-color: {RED};
+    selection-color: #ffffff; outline: none; }}
+QPlainTextEdit {{ background: {TERM_BG}; color: {TEXT}; border: 1px solid {LINE}; selection-background-color: {RED}; }}
+QScrollBar:vertical, QScrollBar:horizontal {{ background: {TERM_BG}; border: none; width: 10px; height: 10px; }}
+QScrollBar::handle {{ background: #2e2e34; min-height: 24px; min-width: 24px; }}
+QScrollBar::handle:hover {{ background: {RED}; }}
+QScrollBar::add-line, QScrollBar::sub-line {{ width: 0; height: 0; }}
+QScrollBar::add-page, QScrollBar::sub-page {{ background: none; }}
+QMenu {{ background: {PANEL}; border: 1px solid {LINE}; padding: 4px; font-family: "{FONT_FAMILIES[0]}"; }}
+QMenu::item {{ padding: 5px 22px 5px 22px; }}
+QMenu::item:selected {{ background: {RED}; color: #ffffff; }}
+QMenu::item:disabled {{ color: {DIM}; }}
+QMenu::separator {{ height: 1px; background: {LINE}; margin: 4px 8px; }}
+QMenu::indicator:checked {{ background: {RED}; border: 1px solid {RED}; width: 8px; height: 8px; }}
+QMenu::indicator:unchecked {{ border: 1px solid #55555e; width: 8px; height: 8px; }}
+QMessageBox, QDialog {{ background: {BG}; }}
+"""
 
 
-def dot_icon(color, size=64, ring=None):
+def ui_font(size=None, bold=False, spacing=None):
+    f = QFont()
+    f.setFamilies(FONT_FAMILIES)
+    if size:
+        f.setPointSizeF(size)
+    f.setBold(bold)
+    if spacing:
+        f.setLetterSpacing(QFont.SpacingType.AbsoluteSpacing, spacing)
+    return f
+
+
+def dark_titlebar(widget):
+    """Windows 10/11: a dark title bar to match the window (DWMWA_USE_IMMERSIVE_DARK_MODE)."""
+    if os.name != "nt":
+        return
+    try:
+        import ctypes
+        on = ctypes.c_int(1)
+        for attr in (20, 19):  # 20 since Windows 10 20H1, 19 before
+            if ctypes.windll.dwmapi.DwmSetWindowAttribute(int(widget.winId()), attr, ctypes.byref(on), ctypes.sizeof(on)) == 0:
+                break
+    except (AttributeError, OSError):
+        pass
+
+
+def diamond_pixmap(color, size=64, lit=True):
+    """The PRTS mark: a hollow diamond, with a core and a soft glow when lit (its mainframe's
+    red diamond, arknights.wiki.gg/wiki/PRTS); just the grey outline when off."""
     pm = QPixmap(size, size)
     pm.fill(Qt.GlobalColor.transparent)
     p = QPainter(pm)
     p.setRenderHint(QPainter.RenderHint.Antialiasing)
-    p.setPen(Qt.PenStyle.NoPen)
-    if ring:
-        p.setBrush(QColor(ring))
-        p.drawEllipse(0, 0, size, size)
-    p.setBrush(QColor(color))
-    m = size // 8 if ring else 2
-    p.drawEllipse(m, m, size - 2 * m, size - 2 * m)
+    c = QColor(color)
+    h = size / 2
+
+    def diamond(r):
+        return QPolygonF([QPointF(h, h - r), QPointF(h + r, h), QPointF(h, h + r), QPointF(h - r, h)])
+
+    if lit:
+        glow = QColor(c)
+        glow.setAlpha(55)
+        p.setPen(Qt.PenStyle.NoPen)
+        p.setBrush(glow)
+        p.drawPolygon(diamond(h))
+    pen = QPen(c, max(1.4, size / 10))
+    pen.setJoinStyle(Qt.PenJoinStyle.MiterJoin)
+    p.setPen(pen)
+    p.setBrush(Qt.BrushStyle.NoBrush)
+    p.drawPolygon(diamond(size * 0.34))
+    if lit:
+        p.setPen(Qt.PenStyle.NoPen)
+        p.setBrush(c)
+        p.drawPolygon(diamond(size * 0.12))
     p.end()
-    return QIcon(pm)
+    return pm
+
+
+def dot_icon(color, size=64, lit=True):
+    return QIcon(diamond_pixmap(color, size, lit))
+
+
+def row_pixmap(color, lit=True, size=18):
+    """A sharp diamond for a window row (drawn at twice the size for high-DPI screens)."""
+    pm = diamond_pixmap(color, size * 2, lit)
+    pm.setDevicePixelRatio(2.0)
+    return pm
 
 
 def logo_pixmap(size):
@@ -622,34 +730,54 @@ def logo_pixmap(size):
 
 
 def app_icon():
-    """The logo if there is one, else a grey dot."""
+    """The logo if there is one, else the PRTS diamond."""
     pm = logo_pixmap(256)
-    return QIcon(pm) if pm else dot_icon(GREY)
+    return QIcon(pm) if pm else dot_icon(RED)
 
 
-def status_icon(color, size=64):
-    """The logo with a status dot in its lower right corner, or just the dot without a logo."""
+def status_icon(color, size=64, lit=True):
+    """The logo with a status diamond in its lower right corner, or just the diamond without a logo."""
     logo = logo_pixmap(size)
     if logo is None:
-        return dot_icon(color, size)
+        return dot_icon(color, size, lit)
     pm = QPixmap(size, size)
     pm.fill(Qt.GlobalColor.transparent)
     p = QPainter(pm)
     p.setRenderHint(QPainter.RenderHint.Antialiasing)
     p.drawPixmap((size - logo.width()) // 2, (size - logo.height()) // 2, logo)
-    d = size * 7 // 16
+    d = size * 9 // 16
+    h = d / 2
+    x0, y0 = size - d, size - d
     p.setPen(Qt.PenStyle.NoPen)
-    p.setBrush(QColor("#1b1f24"))
-    p.drawEllipse(size - d, size - d, d, d)
-    m = max(2, d // 7)
-    p.setBrush(QColor(color))
-    p.drawEllipse(size - d + m, size - d + m, d - 2 * m, d - 2 * m)
+    p.setBrush(QColor(BG))
+    p.drawPolygon(QPolygonF([QPointF(x0 + h, y0), QPointF(x0 + d, y0 + h), QPointF(x0 + h, y0 + d), QPointF(x0, y0 + h)]))
+    p.drawPixmap(x0, y0, diamond_pixmap(color, d, lit))
     p.end()
     return QIcon(pm)
 
 
+def owner_name():
+    """Who PRTS greets: PRTS_CONTROL_NAME, or "name" in prts-control/settings.json, else "Doctor"."""
+    name = os.environ.get("PRTS_CONTROL_NAME")
+    if not name:
+        cfg = read_json(CONFIG_HOME / "prts-control" / "settings.json") or {}
+        name = cfg.get("name") if isinstance(cfg, dict) else None
+    return str(name).strip() or "Doctor" if name else "Doctor"
+
+
+def greeting(name):
+    """PRTS's own greetings: "Good morning/afternoon, Dr. {nickname}." and "Welcome home, Doctor." (EN story text)."""
+    hour = time.localtime().tm_hour
+    if 5 <= hour < 12:
+        return f"Good morning, {name}."
+    if 12 <= hour < 18:
+        return f"Good afternoon, {name}."
+    return f"Welcome home, {name}."
+
+
 LEVELS = [("Everything", None), ("Warnings and errors", "warning"), ("Errors only", "err")]
-LEVEL_COLORS = {0: RED, 1: RED, 2: RED, 3: RED, 4: YELLOW}
+# Log lines: errors in amber (red is PRTS's normal colour here, as on the bot's cards), warnings in a muted amber.
+LEVEL_COLORS = {0: AMBER, 1: AMBER, 2: AMBER, 3: AMBER, 4: "#bfa57a"}
 MAX_LOG_LINES = 5000
 ERROR_WORDS = re.compile(r"\b(error|failed|failure|exception|fatal|crash(ed)?)\b", re.I)
 WARN_WORDS = re.compile(r"\b(warn(ing)?|refused|timed? ?out|not reachable|unavailable)\b", re.I)
@@ -667,7 +795,7 @@ class LogWindow(QWidget):
         super().__init__()
         self.services = services
         self.units = [s["unit"] for s in services]
-        self.setWindowTitle(f"{title} - PRTS Control logs")
+        self.setWindowTitle(f"PRTS · Logs · {title}")
         self.proc = None
         self.buf = b""
         self.paused = False
@@ -675,6 +803,11 @@ class LogWindow(QWidget):
         self.file_timer = QTimer(self)
         self.file_timer.timeout.connect(self.read_files)
         outer = QVBoxLayout(self)
+        outer.setContentsMargins(14, 12, 14, 10)
+        head = QLabel(f"PRTS · LOGS · {title.upper()}")
+        head.setObjectName("kicker")
+        head.setFont(ui_font(9, True, 2))
+        outer.addWidget(head)
         bar = QHBoxLayout()
         self.level = QComboBox()
         for label, _ in LEVELS:
@@ -698,10 +831,13 @@ class LogWindow(QWidget):
         self.view.setReadOnly(True)
         self.view.setMaximumBlockCount(MAX_LOG_LINES)
         self.view.setLineWrapMode(QPlainTextEdit.LineWrapMode.NoWrap)
-        self.view.setFont(QFontDatabase.systemFont(QFontDatabase.SystemFont.FixedFont))
+        mono = QFontDatabase.systemFont(QFontDatabase.SystemFont.FixedFont)
+        mono.setFamilies(["Cascadia Mono", "JetBrains Mono", "Consolas", "DejaVu Sans Mono", mono.family()])
+        self.view.setFont(mono)
         outer.addWidget(self.view)
         self.status = QLabel()
-        self.status.setStyleSheet("color: gray")
+        self.status.setObjectName("dim")
+        self.status.setWordWrap(True)
         outer.addWidget(self.status)
         self.resize(1000, 560)
 
@@ -720,7 +856,7 @@ class LogWindow(QWidget):
             self.proc.readyReadStandardError.connect(
                 lambda: self.append(None, bytes(self.proc.readAllStandardError()).decode(errors="replace").strip(), 3))
             self.proc.start("journalctl", BACKEND.journal(self.units, prio, needle))
-            self.status.setText(f"Following {self.following()}  (journalctl --user)")
+            self.status.setText(f"Real-time logging activated: {self.following()}  (journalctl --user)")
         else:
             self.files = {}
             for s in self.services:
@@ -733,7 +869,7 @@ class LogWindow(QWidget):
                     self.files[f] = [start, s["unit"] if len(log_files(s)) == 1 else f.stem, start > 0]
             self.read_files()
             self.file_timer.start(1000)
-            self.status.setText(f"Following {self.following()}")
+            self.status.setText(f"Real-time logging activated: {self.following()}")
 
     def stop(self):
         self.file_timer.stop()
@@ -816,16 +952,20 @@ class LogWindow(QWidget):
             esc = (prefix + msg).replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
             self.view.appendHtml(f"<span style='color:{color}; white-space:pre'>{esc}</span>")
         else:
-            self.view.appendPlainText(prefix + msg)
+            esc_p = prefix.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+            esc_m = msg.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+            self.view.appendHtml(f"<span style='white-space:pre'><span style='color:{GREY}'>{esc_p}</span>"
+                                 f"<span style='color:{TEXT}'>{esc_m}</span></span>")
         if at_bottom:
             bar.setValue(bar.maximum())
 
     def toggle_pause(self):
         self.paused = not self.paused
         self.pause_btn.setText("Resume" if self.paused else "Pause")
-        self.status.setText(("Paused: new lines are skipped.  " if self.paused else "") + "Following " + self.following())
+        self.status.setText(("Paused: new lines are skipped. " if self.paused else "Real-time logging activated: ") + self.following())
 
     def showEvent(self, ev):
+        dark_titlebar(self)
         if self.proc is None and not self.file_timer.isActive():
             self.restart()
         super().showEvent(ev)
@@ -841,8 +981,12 @@ class CleanupDialog(QDialog):
 
     def __init__(self, parent, c):
         super().__init__(parent)
-        self.setWindowTitle("Clean-up settings")
+        self.setWindowTitle("PRTS · Clean-up settings")
         form = QFormLayout(self)
+        head = QLabel("PRTS · CLEAN-UP SETTINGS")
+        head.setObjectName("kicker")
+        head.setFont(ui_font(9, True, 2))
+        form.addRow(head)
         intro = QLabel("How long PRTS keeps the files it saves. 0 turns a rule off. "
                        "A setting in the bot's .env wins over these.")
         intro.setWordWrap(True)
@@ -898,6 +1042,26 @@ class CleanupDialog(QDialog):
                 "chatLogDays": self.chats.value(), "logMaxMB": self.logs.value(), "sweepMinutes": self.every.value()}
 
 
+def section_label(text):
+    """A section heading in the game's style: small red capitals behind a red bar."""
+    lab = QLabel(text.upper())
+    lab.setObjectName("section")
+    lab.setFont(ui_font(8.5, True, 2.5))
+    return lab
+
+
+def name_html(title, detail, color=None):
+    return f"<b>{title}</b><br><span style='color:{color or DIM}'>{detail}</span>"
+
+
+def set_role(btn, role):
+    """Switches a button between the plain and the red (primary) look."""
+    if btn.property("role") != role:
+        btn.setProperty("role", role)
+        btn.style().unpolish(btn)
+        btn.style().polish(btn)
+
+
 class Window(QWidget):
     def __init__(self, app):
         super().__init__()
@@ -905,14 +1069,59 @@ class Window(QWidget):
         self.setWindowTitle("PRTS Control")
         self.setWindowIcon(app_icon())
         outer = QVBoxLayout(self)
-        grid = QGridLayout()
-        grid.setHorizontalSpacing(14)
+        outer.setContentsMargins(18, 14, 18, 12)
+        outer.setSpacing(10)
+        # Header: logo, "PRTS · Service Control" (the bot's card header style), PRTS's greeting.
+        head = QHBoxLayout()
+        head.setSpacing(14)
+        logo = QLabel()
+        pm = logo_pixmap(104)
+        if pm:
+            # The logo is drawn for a light page (the wiki's): show it on a pale tile.
+            pm.setDevicePixelRatio(2.0)
+            logo.setPixmap(pm)
+            logo.setStyleSheet(f"background: #dcdcdc; border: 1px solid {RED}; padding: 3px;")
+        else:
+            logo.setPixmap(row_pixmap(RED, True, 52))
+        head.addWidget(logo, 0, Qt.AlignmentFlag.AlignTop)
+        titles = QVBoxLayout()
+        titles.setSpacing(2)
+        kicker = QLabel("PRTS · SERVICE CONTROL")
+        kicker.setObjectName("kicker")
+        kicker.setFont(ui_font(8.5, True, 2.5))
+        self.greeting = QLabel()
+        self.greeting.setObjectName("greeting")
+        self.greeting.setFont(ui_font(17, True))
+        self.clock = QLabel()
+        self.clock.setObjectName("dim")
+        for w in (kicker, self.greeting, self.clock):
+            titles.addWidget(w)
+        head.addLayout(titles, 1)
+        outer.addLayout(head)
+        red = QFrame()
+        red.setObjectName("redline")
+        outer.addWidget(red)
+
+        panel = QFrame()
+        panel.setObjectName("panel")
+        grid = QGridLayout(panel)
+        grid.setContentsMargins(14, 12, 14, 12)
+        grid.setHorizontalSpacing(12)
+        grid.setVerticalSpacing(9)
+        r = 0
+        grid.addWidget(section_label("Services"), r, 0, 1, 7)
+        r += 1
         self.rows = {}
-        for r, s in enumerate(app.services):
+        for s in app.services:
             dot = QLabel()
-            name = QLabel(f"<b>{s['label']}</b><br><span style='color:gray'>{s.get('detail', s['unit'])}</span>")
+            name = QLabel(name_html(s["label"], s.get("detail", s["unit"])))
             name.setWordWrap(True)
+            name.setMinimumWidth(250)
             status = QLabel()
+            status.setObjectName("badge")
+            status.setFont(ui_font(8.5, True, 1.5))
+            status.setAlignment(Qt.AlignmentFlag.AlignCenter)
+            status.setFixedSize(96, 24)
             btn = QPushButton()
             btn.setMinimumWidth(80)
             btn.clicked.connect(lambda _=False, s=s: app.toggle(s))
@@ -923,15 +1132,21 @@ class Window(QWidget):
             logs.clicked.connect(lambda _=False, s=s: app.show_logs([s]))
             logs.setEnabled(not WINDOWS or bool(log_files(s)))
             for c, w in enumerate((dot, name, status, btn, login, logs)):
-                grid.addWidget(w, r, c)
+                grid.addWidget(w, r, c, Qt.AlignmentFlag.AlignVCenter)
             if s.get("terminal"):
                 term = QPushButton("Terminal")
                 term.setToolTip(s.get("terminal_hint", s["terminal"]))
                 term.clicked.connect(lambda _=False, s=s: app.open_terminal(s))
                 grid.addWidget(term, r, 6)
             self.rows[s["unit"]] = (dot, status, btn, login)
+            r += 1
+        hl = QFrame()
+        hl.setObjectName("hline")
+        grid.addWidget(hl, r, 0, 1, 7)
+        r += 1
+        grid.addWidget(section_label("Systems"), r, 0, 1, 7)
+        r += 1
         # Terminal registry: which device runs PRTS (src/instance.ts), with Take over.
-        r = len(app.services)
         self.reg_dot = QLabel()
         self.reg_name = QLabel()
         self.reg_name.setWordWrap(True)
@@ -965,7 +1180,7 @@ class Window(QWidget):
         # Clean-up: how long attachments and saved chats are kept (cache/cleanup.json).
         r += 1
         clean_dot = QLabel()
-        clean_dot.setPixmap(dot_icon(GREEN, 18).pixmap(18, 18))
+        clean_dot.setPixmap(row_pixmap(RED))
         self.clean_name = QLabel()
         self.clean_name.setWordWrap(True)
         self.inbox_keep = self.choice_box("Attachments", INBOX_CHOICES, "inboxMinutes",
@@ -986,15 +1201,23 @@ class Window(QWidget):
         grid.addWidget(custom, r, 3)
         self.show_cleanup()
         grid.setColumnStretch(1, 1)
-        outer.addLayout(grid)
-        line = QFrame()
-        line.setFrameShape(QFrame.Shape.HLine)
-        outer.addWidget(line)
+        outer.addWidget(panel)
+
+        # Status report: what being off means, failures, the registry; canon line when all is well.
+        report = QFrame()
+        report.setObjectName("panel")
+        rl = QVBoxLayout(report)
+        rl.setContentsMargins(14, 10, 14, 12)
+        rl.setSpacing(6)
+        rl.addWidget(section_label("Status report"))
         self.notes = QLabel()
         self.notes.setWordWrap(True)
-        outer.addWidget(self.notes)
+        rl.addWidget(self.notes)
+        outer.addWidget(report)
+
         bar = QHBoxLayout()
         start_all = QPushButton("Start all")
+        set_role(start_all, "primary")
         start_all.clicked.connect(app.start_all)
         stop_all = QPushButton("Stop all")
         stop_all.clicked.connect(app.stop_all)
@@ -1009,7 +1232,12 @@ class Window(QWidget):
         close.clicked.connect(self.hide)
         bar.addWidget(close)
         outer.addLayout(bar)
-        self.setMinimumWidth(720)
+        footer = QLabel(FOOTER)
+        footer.setObjectName("footer")
+        footer.setFont(ui_font(8, False, 1))
+        outer.addWidget(footer)
+        self.setMinimumWidth(860)
+        self.resize(860, 640)
 
     def choice_box(self, label, choices, key, tip):
         box = QComboBox()
@@ -1045,7 +1273,7 @@ class Window(QWidget):
             box.addItem("Custom...", None)
             box.setCurrentIndex([v for v, _ in choices].index(value))
             box.blockSignals(False)
-        self.clean_name.setText(f"<b>Clean-up</b><br><span style='color:gray'>{cleanup_summary(c)}</span>")
+        self.clean_name.setText(name_html("Clean-up", cleanup_summary(c)))
 
     def custom_cleanup(self):
         dlg = CleanupDialog(self, read_cleanup())
@@ -1057,39 +1285,54 @@ class Window(QWidget):
         self.show_cleanup()
 
     def refresh(self, states):
+        self.greeting.setText(greeting(owner_name()))
+        self.clock.setText(f"Terminal · {THIS_DEVICE} · {time.strftime('%Y-%m-%d %H:%M')}")
         notes = []
         for s in self.app.services:
             active, enabled = states[s["unit"]]
             text, color = STATE_TEXT.get(active, (active.capitalize(), GREY))
             dot, status, btn, login = self.rows[s["unit"]]
-            dot.setPixmap(dot_icon(color, 18).pixmap(18, 18))
-            status.setText(f"<span style='color:{color}'>{text}</span>")
-            btn.setText("Stop" if active in ("active", "activating", "reloading") else "Start")
+            dot.setPixmap(row_pixmap(color, active in LIT_STATES))
+            status.setText(text.upper())
+            status.setStyleSheet(f"QLabel#badge {{ color: {color}; border: 1px solid {color}; padding: 1px 7px; }}")
+            on = active in ("active", "activating", "reloading")
+            btn.setText("Stop" if on else "Start")
+            set_role(btn, "" if on else "primary")
             btn.setEnabled(active != "deactivating" and (not WINDOWS or bool(s.get("start" if active not in ("active", "activating") else "stop"))))
             login.setChecked(enabled)
             if active in ("inactive", "failed") and s.get("when_off"):
-                notes.append(f"<b>{s['label']} is off:</b> {s['when_off']}")
+                notes.append(f"<b>{s['label']} is off.</b> {s['when_off']}")
             if active == "failed":
-                notes.append(f"<b>{s['label']} failed.</b> Press Start to try again, or Logs to see why.")
+                notes.append(f"<b style='color:{AMBER}'>{s['label']} failed.</b> Press Start to try again, or Logs to see why.")
         summary, level = self.app.reg
         color = LEVEL_COLOR[level]
-        self.reg_dot.setPixmap(dot_icon(color, 18).pixmap(18, 18))
-        self.reg_name.setText(f"<b>Terminal registry</b><br><span style='color:{color if level == 'warn' else 'gray'}'>{summary}</span>")
+        self.reg_dot.setPixmap(row_pixmap(color, level != "off"))
+        self.reg_name.setText(name_html("Terminal registry", summary, color if level == "warn" else None))
         self.takeover.setEnabled(level == "warn")
+        set_role(self.takeover, "primary" if level == "warn" else "")
         if level == "warn":
-            notes.append(f"<b>{summary}.</b> Take over runs PRTS on {THIS_DEVICE} instead.")
+            notes.append(f"<b style='color:{AMBER}'>{summary}.</b> Take over runs PRTS on {THIS_DEVICE} instead.")
         b = self.app.backup
         color = LEVEL_COLOR.get(b["level"], GREY)
-        self.backup_dot.setPixmap(dot_icon(color, 18).pixmap(18, 18))
-        self.backup_name.setText(f"<b>Backups</b><br><span style='color:{color if b['level'] in ('bad', 'warn') else 'gray'}'>{b['summary']}</span>")
+        self.backup_dot.setPixmap(row_pixmap(color, b["level"] != "off"))
+        self.backup_name.setText(name_html("Backups", b["summary"], color if b["level"] in ("bad", "warn") else None))
         self.backup_now.setEnabled(b["installed"] and not b["running"])
         self.backup_login.setEnabled(b["installed"])
         self.backup_login.setChecked(b["enabled"])
         self.backup_folder.setEnabled(bool(b["dir"]))
         if b["level"] == "bad":
-            notes.append("<b>The last backup failed.</b> Press Logs next to Backups to see why, then Back up now.")
-        self.notes.setText("<br>".join(notes) or "All PRTS services are running.")
-        self.adjustSize()
+            notes.append(f"<b style='color:{AMBER}'>The last backup failed.</b> Press Logs next to Backups to see why, then Back up now.")
+        # PRTS's own words when nothing needs attention (Vigilo, "Pignus").
+        self.notes.setText("<br>".join(notes) or "Verified. All systems operational.")
+        # Word-wrapped labels need their height for the real width: grow to fit, never clip.
+        lay = self.layout()
+        need = lay.totalHeightForWidth(self.width()) if lay.hasHeightForWidth() else lay.totalSizeHint().height()
+        if self.height() < need:
+            self.resize(self.width(), need)
+
+    def showEvent(self, ev):
+        dark_titlebar(self)
+        super().showEvent(ev)
 
     def closeEvent(self, ev):
         # Closing the window keeps the tray icon running.
@@ -1108,9 +1351,12 @@ class Control:
         self.last_reg_level = None
         self.backup_tick = 0
         self.tray_color = GREY
-        self.tray = QSystemTrayIcon(status_icon(GREY))
+        self.tray = QSystemTrayIcon(status_icon(GREY, lit=False))
         self.tray.setToolTip("PRTS Control")
         self.menu = QMenu()
+        title = self.menu.addAction("PRTS · Service Control")
+        title.setEnabled(False)
+        self.menu.addSeparator()
         self.actions = {}
         for s in self.services:
             a = QAction(s["label"], self.menu, checkable=True)
@@ -1184,19 +1430,21 @@ class Control:
         if self.reg[1] == "warn" and self.last_reg_level not in (None, "warn"):
             self.tray.showMessage("PRTS Control", self.reg[0], QSystemTrayIcon.MessageIcon.Warning, 8000)
         self.last_reg_level = self.reg[1]
+        # Tray: the PRTS diamond lit red = all running, amber = some running, changing or
+        # another device holds PRTS, grey outline = all off.
         if busy:
-            color = YELLOW
+            color = AMBER
         elif len(up) == len(self.services):
-            color = GREEN
-        elif not up:
             color = RED
+        elif not up:
+            color = GREY
         else:
-            color = YELLOW
-        if self.reg[1] == "warn" and color == GREEN:
-            color = YELLOW
+            color = AMBER
+        if self.reg[1] == "warn" and color == RED:
+            color = AMBER
         if color != self.tray_color:
             self.tray_color = color
-            self.tray.setIcon(status_icon(color))
+            self.tray.setIcon(status_icon(color, lit=color != GREY))
         lines = []
         for s in self.services:
             a, _ = self.states[s["unit"]]
@@ -1293,6 +1541,10 @@ def main():
             pass
     qapp = QApplication(sys.argv)
     qapp.setApplicationName("PRTS Control")
+    qapp.setStyle("Fusion")  # the same look on Windows and Linux, styled below
+    qapp.setFont(ui_font(10))
+    qapp.setFont(ui_font(10), "QMenu")
+    qapp.setStyleSheet(STYLE)
     qapp.setDesktopFileName("prts-control")
     qapp.setWindowIcon(app_icon())
     qapp.setQuitOnLastWindowClosed(False)

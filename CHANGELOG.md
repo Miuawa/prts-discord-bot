@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+### Changed
+- PRTS Control looks like PRTS (Linux and Windows alike): near-black panels, PRTS red like the
+  bot's cards, amber for warnings and failures, a PRTS diamond on each row and in the tray icon
+  (red = all running, amber = partly running or changing, grey = all off; it used to be green,
+  yellow and red), section headings, status badges, a terminal-black log view, and a dark title
+  bar on Windows. The header greets you with PRTS's own lines from the story, by name if you set
+  one (`PRTS_CONTROL_NAME` or `settings.json`, see modules/control/README.md), and the Status
+  report reads "Verified. All systems operational." when all is well.
+
 ## 0.3.1 (2026-12-13)
 
 ### Added
