@@ -45,8 +45,9 @@ needs no `PRTS_MODULES` entry, and works whether or not other modules are enable
   attention (PRTS's line in *Pignus*). Logs open in a terminal-black view.
 - **Settings...** (top right of the window, or "Settings (name, look)..." in the tray menu)
   holds how PRTS addresses you and the look.
-- **Look**: under Settings, the PRTS theme or **System**, the normal windows of your desktop (its own style, font and light or
-  dark mode). Saved as `"theme"` in `settings.json` (below); `PRTS_CONTROL_THEME=prts|system`
+- **Look**: under Settings, the PRTS theme or **System**, the normal windows of your desktop (a plain Windows 11 style app on
+  Windows: its own controls, font, light or dark mode and accent colour, rounded cards, green /
+  yellow / grey status dots instead of the PRTS diamonds, no PRTS headings or footer). Saved as `"theme"` in `settings.json` (below); `PRTS_CONTROL_THEME=prts|system`
   wins over it.
 - **How PRTS addresses you**: "Doctor" by default, as in the game. Under **Settings...**, pick Doctor, the name of whoever is
   signed in to the computer, or a name you type. It is saved as `"name"` in `settings.json` next

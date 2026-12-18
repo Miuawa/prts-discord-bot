@@ -14,7 +14,8 @@
   with **Backends...** to switch backends on and off and set their order (saved in
   `cache/models.json`, which the bot re-reads at its next message).
 - PRTS Control has a **Settings...** button (also in the tray menu) with how PRTS addresses you
-  and the **Look**: the PRTS theme or the normal windows of your desktop.
+  and the **Look**: the PRTS theme or **System**, a plain Windows 11 style app (the desktop's own
+  controls and dark or light mode, green / yellow / grey status dots).
 
 ### Changed
 - An Anthropic backend without an API key is now skipped (with a note in `/status`) instead of

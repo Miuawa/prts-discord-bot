@@ -788,7 +788,26 @@ QListWidget::indicator:checked {{ background: {RED}; border-color: {RED}; }}
 
 # The look: "prts" (the PRTS theme above) or "system" (the normal windows of this desktop).
 THEMES = [("prts", "PRTS"), ("system", "System (normal windows)")]
-THEME = {"name": "prts", "style": None, "font": None, "palette": None}
+THEME = {"name": "prts", "style": None, "font": None, "palette": None, "dark": True}
+# The System look uses Windows 11's own status colours (Fluent "success", "caution", neutral):
+# a green dot for running, yellow for changing or warnings, grey for off. Light and dark mode differ.
+SYSTEM_COLORS = {True: {RED: "#6ccb5f", AMBER: "#fce100", GREY: "#9a9a9a"},
+                 False: {RED: "#0f7b0f", AMBER: "#9d5d00", GREY: "#8a8a8a"}}
+# Only the panels change in the System look; everything else is drawn by the desktop's own style.
+SYSTEM_STYLE = """
+QFrame#panel { background: palette(base); border: 1px solid palette(midlight); border-radius: 8px; }
+QFrame#panel QLabel, QFrame#panel QCheckBox { background: transparent; }
+QFrame#hline { background: palette(midlight); border: none; max-height: 1px; min-height: 1px; }
+"""
+
+
+def system_look():
+    return THEME["name"] == "system"
+
+
+def tc(color):
+    """A status colour in the current look: PRTS red/amber/grey, or Windows' green/yellow/grey."""
+    return SYSTEM_COLORS[THEME["dark"]].get(color, color) if system_look() else color
 
 
 def ui_font(size=None, bold=False, spacing=None):
@@ -851,13 +870,36 @@ def diamond_pixmap(color, size=64, lit=True):
     return pm
 
 
+def round_dot_pixmap(color, size=64, lit=True):
+    """The System look's status mark: a filled dot, or a grey ring when off (like Windows' own)."""
+    pm = QPixmap(size, size)
+    pm.fill(Qt.GlobalColor.transparent)
+    p = QPainter(pm)
+    p.setRenderHint(QPainter.RenderHint.Antialiasing)
+    c = QColor(tc(color))
+    r = size * 0.30
+    if lit:
+        p.setPen(Qt.PenStyle.NoPen)
+        p.setBrush(c)
+    else:
+        p.setPen(QPen(c, max(1.2, size / 14)))
+        p.setBrush(Qt.BrushStyle.NoBrush)
+    p.drawEllipse(QPointF(size / 2, size / 2), r, r)
+    p.end()
+    return pm
+
+
+def mark_pixmap(color, size=64, lit=True):
+    return round_dot_pixmap(color, size, lit) if system_look() else diamond_pixmap(color, size, lit)
+
+
 def dot_icon(color, size=64, lit=True):
-    return QIcon(diamond_pixmap(color, size, lit))
+    return QIcon(mark_pixmap(color, size, lit))
 
 
 def row_pixmap(color, lit=True, size=18):
     """A sharp diamond for a window row (drawn at twice the size for high-DPI screens)."""
-    pm = diamond_pixmap(color, size * 2, lit)
+    pm = mark_pixmap(color, size * 2, lit)
     pm.setDevicePixelRatio(2.0)
     return pm
 
@@ -891,9 +933,15 @@ def status_icon(color, size=64, lit=True):
     h = d / 2
     x0, y0 = size - d, size - d
     p.setPen(Qt.PenStyle.NoPen)
-    p.setBrush(QColor(BG))
-    p.drawPolygon(QPolygonF([QPointF(x0 + h, y0), QPointF(x0 + d, y0 + h), QPointF(x0 + h, y0 + d), QPointF(x0, y0 + h)]))
-    p.drawPixmap(x0, y0, diamond_pixmap(color, d, lit))
+    if system_look():
+        # A status dot on a ring of the taskbar's colour, like Windows' own badges.
+        p.setBrush(QColor("#202020" if THEME["dark"] else "#f3f3f3"))
+        p.drawEllipse(QPointF(x0 + h, y0 + h), d * 0.40, d * 0.40)
+        p.drawPixmap(x0, y0, round_dot_pixmap(color, d, True if lit else False))
+    else:
+        p.setBrush(QColor(BG))
+        p.drawPolygon(QPolygonF([QPointF(x0 + h, y0), QPointF(x0 + d, y0 + h), QPointF(x0 + h, y0 + d), QPointF(x0, y0 + h)]))
+        p.drawPixmap(x0, y0, diamond_pixmap(color, d, lit))
     p.end()
     return QIcon(pm)
 
@@ -963,6 +1011,8 @@ def apply_theme(qapp, name):
         qapp.setPalette(THEME["palette"])
         qapp.setFont(THEME["font"])
         qapp.setFont(THEME["font"], "QMenu")
+        THEME["dark"] = qapp.palette().window().color().lightness() < 128
+        qapp.setStyleSheet(SYSTEM_STYLE)
 
 
 def save_setting(key, value):
@@ -1018,9 +1068,7 @@ class LogWindow(QWidget):
         self.file_timer.timeout.connect(self.read_files)
         outer = QVBoxLayout(self)
         outer.setContentsMargins(14, 12, 14, 10)
-        head = QLabel(f"PRTS · LOGS · {title.upper()}")
-        head.setObjectName("kicker")
-        head.setFont(ui_font(9, True, 2))
+        head = dialog_heading(f"PRTS · LOGS · {title.upper()}", f"Logs: {title}")
         outer.addWidget(head)
         bar = QHBoxLayout()
         self.level = QComboBox()
@@ -1197,9 +1245,7 @@ class CleanupDialog(QDialog):
         super().__init__(parent)
         self.setWindowTitle("PRTS · Clean-up settings")
         form = QFormLayout(self)
-        head = QLabel("PRTS · CLEAN-UP SETTINGS")
-        head.setObjectName("kicker")
-        head.setFont(ui_font(9, True, 2))
+        head = dialog_heading("PRTS · CLEAN-UP SETTINGS", "Clean-up settings")
         form.addRow(head)
         intro = QLabel("How long PRTS keeps the files it saves. 0 turns a rule off. "
                        "A setting in the bot's .env wins over these.")
@@ -1265,9 +1311,7 @@ class SettingsDialog(QDialog):
         self.setWindowTitle("PRTS · Settings")
         lay = QVBoxLayout(self)
         lay.setSpacing(8)
-        head = QLabel("PRTS · SETTINGS")
-        head.setObjectName("kicker")
-        head.setFont(ui_font(9, True, 2))
+        head = dialog_heading("PRTS · SETTINGS", "Settings")
         lay.addWidget(head)
         lay.addWidget(section_label("Name"))
         intro = QLabel("How should PRTS address you?")
@@ -1344,9 +1388,7 @@ class ModelDialog(QDialog):
         self.current = None
         lay = QVBoxLayout(self)
         lay.setContentsMargins(16, 14, 16, 12)
-        head = QLabel("PRTS · MODEL")
-        head.setObjectName("kicker")
-        head.setFont(ui_font(9, True, 2))
+        head = dialog_heading("PRTS · MODEL", "Model backends")
         lay.addWidget(head)
         intro = QLabel("Who answers /prts, in order. PRTS uses the first switched-on backend that is available; "
                        "if it fails, the next one answers the same message. Drag to reorder, or use Up and Down.")
@@ -1467,7 +1509,7 @@ class ModelDialog(QDialog):
             state = f"llama-server: {self.states_text.get(rid, 'not managed here')}."
         else:
             ready, why = route_check(e, env)
-            state = f"<span style='color:{RED if ready else AMBER}'>{'Ready' if ready else 'Not set up'}: {why}</span>"
+            state = f"<span style='color:{tc(RED if ready else AMBER)}'>{'Ready' if ready else 'Not set up'}: {why}</span>"
         self.state.setText(state)
 
     def values(self):
@@ -1485,8 +1527,24 @@ class ModelDialog(QDialog):
         super().showEvent(ev)
 
 
+def dialog_heading(prts_text, plain_text):
+    """A window's heading: tracked red capitals (PRTS) or a plain title (System)."""
+    if system_look():
+        head = QLabel(plain_text)
+        head.setFont(ui_font(13, True))
+        return head
+    head = QLabel(prts_text)
+    head.setObjectName("kicker")
+    head.setFont(ui_font(9, True, 2))
+    return head
+
+
 def section_label(text):
     """A section heading in the game's style: small red capitals behind a red bar."""
+    if system_look():  # a plain bold heading, like Windows Settings
+        lab = QLabel(text)
+        lab.setFont(ui_font(10.5, True))
+        return lab
     lab = QLabel(text.upper())
     lab.setObjectName("section")
     lab.setFont(ui_font(8.5, True, 2.5))
@@ -1494,13 +1552,26 @@ def section_label(text):
 
 
 def name_html(title, detail, color=None):
-    return f"<b>{title}</b><br><span style='color:{color or DIM}'>{detail}</span>"
+    return f"<b>{title}</b><br><span style='color:{tc(color) if color else DIM}'>{detail}</span>"
+
+
+def badge_style(label, text, color):
+    """The state word: a boxed tag in capitals (PRTS), or plain text like Windows' own lists (System)."""
+    if system_look():
+        label.setText(text)
+        label.setStyleSheet("")
+        label.setAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
+    else:
+        label.setText(text.upper())
+        label.setStyleSheet(f"QLabel#badge {{ color: {color}; border: 1px solid {color}; padding: 1px 7px; }}")
 
 
 def set_role(btn, role):
     """Switches a button between the plain and the red (primary) look."""
     if btn.property("role") != role:
         btn.setProperty("role", role)
+        if system_look():
+            btn.setDefault(role == "primary")  # Windows draws the default button in the accent colour
         btn.style().unpolish(btn)
         btn.style().polish(btn)
 
@@ -1522,8 +1593,12 @@ class Window(QWidget):
         if pm:
             # The logo is drawn for a light page (the wiki's): show it on a pale tile.
             pm.setDevicePixelRatio(2.0)
+            if system_look():
+                pm = logo_pixmap(80)
+                pm.setDevicePixelRatio(2.0)
             logo.setPixmap(pm)
-            logo.setStyleSheet(f"background: #dcdcdc; border: 1px solid {RED}; padding: 3px;")
+            if not system_look():
+                logo.setStyleSheet(f"background: #dcdcdc; border: 1px solid {RED}; padding: 3px;")
         else:
             logo.setPixmap(row_pixmap(RED, True, 52))
         head.addWidget(logo, 0, Qt.AlignmentFlag.AlignTop)
@@ -1534,7 +1609,11 @@ class Window(QWidget):
         kicker.setFont(ui_font(8.5, True, 2.5))
         self.greeting = QLabel()
         self.greeting.setObjectName("greeting")
-        self.greeting.setFont(ui_font(17, True))
+        self.greeting.setFont(ui_font(14 if system_look() else 17, True))
+        if system_look():
+            kicker.setText("PRTS Control")
+            kicker.setObjectName("")
+            kicker.setFont(ui_font(9))
         self.clock = QLabel()
         self.clock.setObjectName("dim")
         for w in (kicker, self.greeting, self.clock):
@@ -1547,8 +1626,10 @@ class Window(QWidget):
         head.addWidget(settings, 0, Qt.AlignmentFlag.AlignTop)
         outer.addLayout(head)
         red = QFrame()
+        red.setVisible(not system_look())
         red.setObjectName("redline")
-        outer.addWidget(red)
+        if not system_look():
+            outer.addWidget(red)
 
         panel = QFrame()
         panel.setObjectName("panel")
@@ -1572,7 +1653,7 @@ class Window(QWidget):
             name.setMinimumWidth(250)
             status = QLabel()
             status.setObjectName("badge")
-            status.setFont(ui_font(8.5, True, 1.5))
+            status.setFont(ui_font(9.5) if system_look() else ui_font(8.5, True, 1.5))
             status.setAlignment(Qt.AlignmentFlag.AlignCenter)
             status.setFixedSize(96, 24)
             btn = QPushButton()
@@ -1687,7 +1768,7 @@ class Window(QWidget):
         close.clicked.connect(self.hide)
         bar.addWidget(close)
         outer.addLayout(bar)
-        footer = QLabel(FOOTER)
+        footer = QLabel("" if system_look() else FOOTER)
         footer.setObjectName("footer")
         footer.setFont(ui_font(8, False, 1))
         outer.addWidget(footer)
@@ -1703,7 +1784,7 @@ class Window(QWidget):
         name.setMinimumWidth(250)
         status = QLabel()
         status.setObjectName("badge")
-        status.setFont(ui_font(8.5, True, 1.5))
+        status.setFont(ui_font(9.5) if system_look() else ui_font(8.5, True, 1.5))
         status.setAlignment(Qt.AlignmentFlag.AlignCenter)
         status.setFixedSize(96, 24)
         btn = QPushButton()
@@ -1786,8 +1867,7 @@ class Window(QWidget):
             dot, name, status, btn, login = self.model_row
             dot.setPixmap(row_pixmap(m["color"], m["lit"]))
             name.setText(f"<b>Model</b><br>{m['chain_html']}")
-            status.setText(m["text"].upper())
-            status.setStyleSheet(f"QLabel#badge {{ color: {m['color']}; border: 1px solid {m['color']}; padding: 1px 7px; }}")
+            badge_style(status, m["text"], m["color"])
             btn.setText("Stop" if m["running"] else "Start")
             set_role(btn, "" if m["running"] or not m["need"] else "primary")
             btn.setEnabled(m["running"] or bool(m["need"]))
@@ -1801,8 +1881,7 @@ class Window(QWidget):
             text, color = STATE_TEXT.get(active, (active.capitalize(), GREY))
             dot, status, btn, login = self.rows[s["unit"]]
             dot.setPixmap(row_pixmap(color, active in LIT_STATES))
-            status.setText(text.upper())
-            status.setStyleSheet(f"QLabel#badge {{ color: {color}; border: 1px solid {color}; padding: 1px 7px; }}")
+            badge_style(status, text, color)
             on = active in ("active", "activating", "reloading")
             btn.setText("Stop" if on else "Start")
             set_role(btn, "" if on else "primary")
@@ -1811,7 +1890,7 @@ class Window(QWidget):
             if active in ("inactive", "failed") and s.get("when_off"):
                 notes.append(f"<b>{s['label']} is off.</b> {s['when_off']}")
             if active == "failed":
-                notes.append(f"<b style='color:{AMBER}'>{s['label']} failed.</b> Press Start to try again, or Logs to see why.")
+                notes.append(f"<b style='color:{tc(AMBER)}'>{s['label']} failed.</b> Press Start to try again, or Logs to see why.")
         summary, level = self.app.reg
         color = LEVEL_COLOR[level]
         self.reg_dot.setPixmap(row_pixmap(color, level != "off"))
@@ -1819,7 +1898,7 @@ class Window(QWidget):
         self.takeover.setEnabled(level == "warn")
         set_role(self.takeover, "primary" if level == "warn" else "")
         if level == "warn":
-            notes.append(f"<b style='color:{AMBER}'>{summary}.</b> Take over runs PRTS on {THIS_DEVICE} instead.")
+            notes.append(f"<b style='color:{tc(AMBER)}'>{summary}.</b> Take over runs PRTS on {THIS_DEVICE} instead.")
         b = self.app.backup
         color = LEVEL_COLOR.get(b["level"], GREY)
         self.backup_dot.setPixmap(row_pixmap(color, b["level"] != "off"))
@@ -1829,7 +1908,7 @@ class Window(QWidget):
         self.backup_login.setChecked(b["enabled"])
         self.backup_folder.setEnabled(bool(b["dir"]))
         if b["level"] == "bad":
-            notes.append(f"<b style='color:{AMBER}'>The last backup failed.</b> Press Logs next to Backups to see why, then Back up now.")
+            notes.append(f"<b style='color:{tc(AMBER)}'>The last backup failed.</b> Press Logs next to Backups to see why, then Back up now.")
         # PRTS's own words when nothing needs attention (Vigilo, "Pignus").
         self.notes.setText("<br>".join(notes) or "Verified. All systems operational.")
         # Word-wrapped labels need their height for the real width: grow to fit, never clip.
@@ -2123,16 +2202,16 @@ class Control:
                 ok, note = route_check(e, env)
                 c = RED if ok else AMBER
             answers = answers or ok
-            chain.append(f"<span style='color:{c}'>{label}</span> <span style='color:{DIM}'>({note})</span>")
+            chain.append(f"<span style='color:{tc(c)}'>{label}</span> <span style='color:{DIM}'>({note})</span>")
         chain_html = " → ".join(chain) if chain else f"<span style='color:{DIM}'>No backend is switched on: press Backends...</span>"
         for e in on:
             if e["id"] in parts and act[e["id"]] in ("inactive", "failed") and answers:
                 notes.append(f"<b>{ROUTES[e['id']][0]} is off.</b> The next backend in the Model list answers instead.")
             elif e["id"] not in parts and not route_check(e, env)[0]:
-                notes.append(f"<b style='color:{AMBER}'>{ROUTES[e['id']][0]} is not set up</b> ({route_check(e, env)[1]}). "
+                notes.append(f"<b style='color:{tc(AMBER)}'>{ROUTES[e['id']][0]} is not set up</b> ({route_check(e, env)[1]}). "
                              "It is skipped until it is: Backends... or .env.")
             if e["id"] in parts and act[e["id"]] == "failed":
-                notes.append(f"<b style='color:{AMBER}'>{ROUTES[e['id']][0]} failed.</b> Press Start to try again, or Logs to see why.")
+                notes.append(f"<b style='color:{tc(AMBER)}'>{ROUTES[e['id']][0]} failed.</b> Press Start to try again, or Logs to see why.")
         if not answers and "unknown" not in need_act:
             notes.insert(0, "<b>Model is off.</b> No backend can answer: /prts gets an offline notice. Press Start"
                             + (", or switch on a backend under Backends..." if not need else "."))
@@ -2185,6 +2264,7 @@ class Control:
         except OSError as e:
             QMessageBox.warning(self.window, "PRTS Control", f"Could not save the look: {e}")
         apply_theme(self.qapp, name)
+        self.tray_color = None  # redraw the tray icon in the new look
         # Rebuild the windows so every font and colour follows the new look.
         for w in self.log_windows.values():
             w.close()
