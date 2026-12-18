@@ -1087,6 +1087,13 @@ class LogWindow(QWidget):
         copy.clicked.connect(lambda: QApplication.clipboard().setText(self.view.toPlainText()))
         for w in (self.level, self.filter, self.pause_btn, clear, copy):
             bar.addWidget(w)
+        # The narrator's live Claude Code screen sits with its logs (services.json "terminal").
+        for s in services:
+            if s.get("terminal"):
+                term = QPushButton(f"Open {s['label']} terminal")
+                term.setToolTip(s.get("terminal_hint", s["terminal"]))
+                term.clicked.connect(lambda _=False, s=s: self.open_terminal(s))
+                bar.addWidget(term)
         bar.setStretchFactor(self.filter, 1)
         outer.addLayout(bar)
         self.view = QPlainTextEdit()
@@ -1105,6 +1112,11 @@ class LogWindow(QWidget):
 
     def following(self):
         return ", ".join(BACKEND.log_label(s) for s in self.services)
+
+    def open_terminal(self, s):
+        err = BACKEND.open_terminal(s)
+        if err:
+            QMessageBox.warning(self, "PRTS Control", err)
 
     def restart(self):
         self.stop()
@@ -1667,11 +1679,6 @@ class Window(QWidget):
             logs.setEnabled(not WINDOWS or bool(log_files(s)))
             for c, w in enumerate((dot, name, status, btn, login, logs)):
                 grid.addWidget(w, r, c, Qt.AlignmentFlag.AlignVCenter)
-            if s.get("terminal"):
-                term = QPushButton("Terminal")
-                term.setToolTip(s.get("terminal_hint", s["terminal"]))
-                term.clicked.connect(lambda _=False, s=s: app.open_terminal(s))
-                grid.addWidget(term, r, 6)
             self.rows[s["unit"]] = (dot, status, btn, login)
             r += 1
         if self.model_row is None and app.model_parts():
@@ -1795,21 +1802,16 @@ class Window(QWidget):
         login.clicked.connect(app.set_model_login)
         logs = QPushButton("Logs")
         logs.setToolTip("Live log of " + ", ".join(BACKEND.log_label(s) for s in app.model_parts()))
-        logs.clicked.connect(lambda: app.show_logs(app.model_parts()))
+        logs.clicked.connect(lambda: app.show_logs(app.model_parts(), "Model"))
         logs.setEnabled(not WINDOWS or any(log_files(s) for s in app.model_parts()))
         backends = QPushButton("Backends...")
         backends.setToolTip("Choose which backends answer and in which order: Claude narrator, local model, a hosted API, the Anthropic API")
         backends.clicked.connect(app.edit_models)
         for c, w in enumerate((dot, name, status, btn, login, logs, backends)):
             grid.addWidget(w, r, c, Qt.AlignmentFlag.AlignVCenter)
+        if any(s.get("terminal") for s in app.model_parts()):
+            logs.setToolTip(logs.toolTip() + "\nThe narrator's Claude Code terminal opens from there too.")
         r += 1
-        for s in app.model_parts():
-            if s.get("terminal"):
-                term = QPushButton(f"{s['label']} terminal")
-                term.setToolTip(s.get("terminal_hint", s["terminal"]))
-                term.clicked.connect(lambda _=False, s=s: app.open_terminal(s))
-                grid.addWidget(term, r, 3, 1, 2, Qt.AlignmentFlag.AlignLeft)
-                r += 1
         self.model_row = (dot, name, status, btn, login)
         return r
 
@@ -1966,7 +1968,7 @@ class Control:
         logs = self.menu.addMenu("Logs")
         logs.addAction("All services", lambda: self.show_logs(self.services))
         if self.model_parts():
-            logs.addAction("Model", lambda: self.show_logs(self.model_parts()))
+            logs.addAction("Model", lambda: self.show_logs(self.model_parts(), "Model"))
         logs.addSeparator()
         for s in self.services:
             logs.addAction(s["label"], lambda s=s: self.show_logs([s]))
@@ -2004,7 +2006,7 @@ class Control:
         if err:
             QMessageBox.warning(None, "PRTS Control", err)
 
-    def show_logs(self, services):
+    def show_logs(self, services, title=None):
         services = [s for s in services if not WINDOWS or log_files(s)]
         if not services:
             QMessageBox.information(self.window, "PRTS Control", "No log file is set for this service (\"log\" in services.json).")
@@ -2012,7 +2014,7 @@ class Control:
         units = tuple(s["unit"] for s in services)
         w = self.log_windows.get(units)
         if w is None:
-            title = "All services" if len(units) > 1 else services[0]["label"]
+            title = title or ("All services" if len(units) > 1 else services[0]["label"])
             w = self.log_windows[units] = LogWindow(list(services), title)
             w.setWindowIcon(app_icon())
         w.show()

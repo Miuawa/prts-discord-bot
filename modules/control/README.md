@@ -135,7 +135,7 @@ tray icon, menu, buttons and log viewer. Only the part underneath differs:
 | Running? | systemd unit state | the process's command line (`match` in services.json) |
 | Start on login | `systemctl --user enable` | a `PRTS <name>.cmd` in your Startup folder |
 | Logs | the journal | log files (`logs\llama.log`, `logs\bot.log`, `logs\narrator.log` + the narrator helpers' logs, `logs\backup.log`); levels by keywords (error/failed = red, warn = yellow) |
-| Terminal | opens `tmux attach` in a terminal | brings the narrator's window to the front |
+| Terminal (a button in the Model's Logs window, and in the tray menu) | opens `tmux attach` in a terminal | brings the narrator's window to the front |
 | Backups | `linux/backup.sh`, `prts-backup.timer` | `windows\backup.ps1` (zip in `%USERPROFILE%\PRTS-backups\bot`, newest 7), scheduled task "PRTS bot backup" at 03:30, hidden, catching up after the PC was off (the Nightly box, `backup.ps1 -Install` / `-Uninstall`) |
 | App icon | the logo in the app menu entry | the logo as the Start menu / Startup shortcut icon (`install.ps1` turns it into `%APPDATA%\prts-control\prts-control.ico`) and in the taskbar |
 | Take over | `linux/takeover.sh` | `windows\takeover-bot.bat` |
