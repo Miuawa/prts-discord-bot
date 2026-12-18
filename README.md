@@ -246,8 +246,24 @@ PRTS_MODEL=<model id>
 #PRTS_API_KEY=<key, for cloud APIs>
 ```
 
-The instant commands always answer. When the chosen AI can't answer (for example the Claude
-Code narrator isn't running), AI requests get an "offline" notice.
+**Several, with fallback**: list them in priority order. The first one that is available
+answers; when a model call fails, the next one answers that same message, and the failed one is
+skipped for `PRTS_ROUTE_RETRY` minutes (default 5). `api` is a hosted OpenAI-compatible service
+next to your local model:
+
+```ini
+PRTS_BACKENDS=claude-code,local,api,anthropic
+PRTS_REMOTE_BASE_URL=https://openrouter.ai/api/v1   # the "api" backend
+PRTS_REMOTE_MODEL=<model id>
+PRTS_REMOTE_API_KEY=<key>
+```
+
+PRTS Control's **Model** row sets the same list with a window (**Backends...**, saved in
+`cache/models.json`, which the bot re-reads at its next message). `/status` shows each backend
+in order with its state.
+
+The instant commands always answer. When no backend can answer (for example only the Claude
+Code narrator is chosen and it isn't running), AI requests get an "offline" notice.
 
 ## Security clearance
 
@@ -449,6 +465,10 @@ them by purpose. Module settings are in each module's README.
 | `PRTS_WEB_SEARCH` | `off` | `on` lets local and other API models search the web and read links (Exa's free hosted search, no key). |
 | `PRTS_NARRATOR_WAIT`, `PRTS_NARRATOR_RETRY` | `90`, `15` | With `PRTS_BACKEND=auto`: seconds of narrator silence before the fallback model answers, and minutes it keeps answering. |
 | `PRTS_BACKEND` | `claude-code` | Who answers `/prts`: `claude-code`, `anthropic`, `openai-compatible`, `auto`. |
+| `PRTS_BACKENDS` | (unset) | Several backends in priority order with fallback, e.g. `claude-code,local,api,anthropic`; wins over `PRTS_BACKEND`. PRTS Control's `cache/models.json` wins over both. |
+| `PRTS_ROUTE_RETRY` | `5` | Minutes a backend whose call failed is skipped before it is tried again. |
+| `PRTS_REMOTE_BASE_URL`, `PRTS_REMOTE_MODEL`, `PRTS_REMOTE_API_KEY` | (unset) | The `api` backend: a hosted OpenAI-compatible service. |
+| `PRTS_ANTHROPIC_MODEL` | (unset) | Model for the `anthropic` backend when it is one of several. |
 | `PRTS_AUTO_FALLBACK` | `openai-compatible` | API backend `auto` uses while no narrator is connected. |
 | `PRTS_MODEL` | `claude-sonnet-5-5` (anthropic) / `local` | Model id for the API backend. |
 | `PRTS_BASE_URL` | `http://127.0.0.1:8081/v1` | OpenAI-compatible server, up to `/v1`. |

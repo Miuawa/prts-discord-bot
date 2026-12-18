@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.3.2 (2026-12-18)
 
 ### Added
 - Backend priority with fallback. `/prts` (and modules without their own setting) can use several
@@ -28,6 +28,8 @@
   one (`PRTS_CONTROL_NAME` or `settings.json`, see modules/control/README.md), and the Status
   report reads "Verified. All systems operational." when all is well.
 - PRTS Control calls you "Doctor" by default. **Settings...** in the window (and in the tray menu) switches to the signed-in account's name or a name you type.
+- PRTS Control's narrator terminal button moved into the Model row's Logs window (and stays in
+  the tray menu).
 - PRTS Control's "needs PyQt6" message names the Python that could not load it.
 
 ## 0.3.1 (2026-12-13)

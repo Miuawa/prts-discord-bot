@@ -185,77 +185,77 @@ async function runTurn(
   let text = ''
   let sources = ''
   for (;;) {
-  const lane = backend === 'anthropic' ? 'anthropic' : cfg.baseUrl
-  try {
-    // Images go with this message only. Say so in the text, so the model knows what it sees.
-    const images: LoadedImage[] = cfg.vision === 'off' ? [] : await loadImages(ev.images)
-    const note = (imgs: LoadedImage[]) =>
-      imgs.length ? `\n(${imgs.length} image(s) included: ${imgs.map(i => i.name).join(', ')})` : ev.images?.length || ev.meta.attachment_count ? '\n(You cannot see the attachments.)' : ''
-    const ask = (imgs: LoadedImage[]) => {
-      const m = [...msgs]
-      const last = m[m.length - 1]
-      if (last?.role === 'user') m[m.length - 1] = { role: 'user', content: last.content + note(imgs) }
-      return complete(backend, cfg, system, m, maxTokens, imgs)
-    }
-    const call = async () => {
-      if (!images.length || cfg.vision === 'on') return ask(images)
-      try {
-        return await ask(images)
-      } catch (e) {
-        // auto: a model without vision rejects images; answer from the text alone.
-        log(`request with ${images.length} image(s) failed (${String(e).slice(0, 160)}); retrying without images`)
-        return ask([])
+    const lane = backend === 'anthropic' ? 'anthropic' : cfg.baseUrl
+    try {
+      // Images go with this message only. Say so in the text, so the model knows what it sees.
+      const images: LoadedImage[] = cfg.vision === 'off' ? [] : await loadImages(ev.images)
+      const note = (imgs: LoadedImage[]) =>
+        imgs.length ? `\n(${imgs.length} image(s) included: ${imgs.map(i => i.name).join(', ')})` : ev.images?.length || ev.meta.attachment_count ? '\n(You cannot see the attachments.)' : ''
+      const ask = (imgs: LoadedImage[]) => {
+        const m = [...msgs]
+        const last = m[m.length - 1]
+        if (last?.role === 'user') m[m.length - 1] = { role: 'user', content: last.content + note(imgs) }
+        return complete(backend, cfg, system, m, maxTokens, imgs)
       }
-    }
-    const run = (lanes.get(lane) ?? Promise.resolve()).then(call)
-    lanes.set(
-      lane,
-      run.catch(() => {}),
-    )
-    const r = await run
-    if (r.info) log(r.info)
-    text = r.refused ? '[PRTS] I am unable to continue with that request.' : r.text
-    if (r.truncated) text += '\n\n`[PRTS] Output truncated at the length limit.`'
-    if (hooks.sources && r.sources?.length && text)
-      sources = `\n-# Sources: ${r.sources
-        .slice(0, 3)
-        .map(u => `<${u}>`)
-        .join(' · ')}`
-    if (route) routes!.health.ok(route)
-    break
-  } catch (e) {
-    log(`model call failed: ${e}`)
-    if (route) {
-      routes!.health.failed(route, String(e))
-      let next = queue.shift()
-      // A narrator later in the list takes the turn as it is (the user line is already in the history).
-      while (next?.kind === 'claude-code') {
-        if (routes!.toNarrator?.()) {
-          if (tick) clearInterval(tick)
-          return
+      const call = async () => {
+        if (!images.length || cfg.vision === 'on') return ask(images)
+        try {
+          return await ask(images)
+        } catch (e) {
+          // auto: a model without vision rejects images; answer from the text alone.
+          log(`request with ${images.length} image(s) failed (${String(e).slice(0, 160)}); retrying without images`)
+          return ask([])
         }
-        next = queue.shift()
       }
-      if (next) {
-        route = next
-        backend = next.kind as ApiBackend
-        cfg = next.cfg
-        log(`falling back to ${next.label}`)
-        continue
+      const run = (lanes.get(lane) ?? Promise.resolve()).then(call)
+      lanes.set(
+        lane,
+        run.catch(() => {}),
+      )
+      const r = await run
+      if (r.info) log(r.info)
+      text = r.refused ? '[PRTS] I am unable to continue with that request.' : r.text
+      if (r.truncated) text += '\n\n`[PRTS] Output truncated at the length limit.`'
+      if (hooks.sources && r.sources?.length && text)
+        sources = `\n-# Sources: ${r.sources
+          .slice(0, 3)
+          .map(u => `<${u}>`)
+          .join(' · ')}`
+      if (route) routes!.health.ok(route)
+      break
+    } catch (e) {
+      log(`model call failed: ${e}`)
+      if (route) {
+        routes!.health.failed(route, String(e))
+        let next = queue.shift()
+        // A narrator later in the list takes the turn as it is (the user line is already in the history).
+        while (next?.kind === 'claude-code') {
+          if (routes!.toNarrator?.()) {
+            if (tick) clearInterval(tick)
+            return
+          }
+          next = queue.shift()
+        }
+        if (next) {
+          route = next
+          backend = next.kind as ApiBackend
+          cfg = next.cfg
+          log(`falling back to ${next.label}`)
+          continue
+        }
       }
+      if (tick) clearInterval(tick)
+      await send(
+        chat_id,
+        errorText(
+          ev.meta.user_id,
+          'narrative core unreachable. the connection to the language model was interrupted.',
+          'Narrative core unavailable. The connection to the language model has been interrupted.',
+          'Instant functions remain operational: `/help` lists them. I apologize for the inconvenience.',
+        ),
+      )
+      return
     }
-    if (tick) clearInterval(tick)
-    await send(
-      chat_id,
-      errorText(
-        ev.meta.user_id,
-        'narrative core unreachable. the connection to the language model was interrupted.',
-        'Narrative core unavailable. The connection to the language model has been interrupted.',
-        'Instant functions remain operational: `/help` lists them. I apologize for the inconvenience.',
-      ),
-    )
-    return
-  }
   }
   if (tick) clearInterval(tick)
   if (text && hooks.clean) text = hooks.clean(ev, text)
