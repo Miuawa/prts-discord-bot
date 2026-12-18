@@ -1,11 +1,12 @@
 {
-  "_comment": "Services shown in PRTS Control, in start order. 'unit' is a systemd --user unit. Copy this file to ~/.config/prts-control/services.json to change it without editing the repo. 'confirm_stop' asks before stopping. 'terminal' adds a Terminal button that runs this command in a terminal window.",
+  "_comment": "Services shown in PRTS Control, in start order. 'unit' is a systemd --user unit. Copy this file to ~/.config/prts-control/services.json to change it without editing the repo. 'confirm_stop' asks before stopping. 'backend' puts a row into the Model row (claude-code or local; its order and the API backends are set under Model > Backends, saved in cache/models.json). 'terminal' adds a Terminal button that runs this command in a terminal window.",
   "services": [
     {
       "unit": "llama-server.service",
+      "backend": "local",
       "label": "Local model",
       "detail": "llama-server, for the openai-compatible backend",
-      "when_off": "Backends set to openai-compatible (or auto, while Claude is off) get no answers from the local model. Frees its GPU memory."
+      "when_off": "The next backend in the Model list answers instead. Frees its GPU memory."
     },
     {
       "unit": "prts-bot.service",
@@ -16,9 +17,10 @@
     },
     {
       "unit": "prts-narrator.service",
+      "backend": "claude-code",
       "label": "Claude narrator",
       "detail": "Claude Code session for the claude-code backend",
-      "when_off": "Backends set to claude-code get an offline notice; with auto, the fallback model answers instead (if it is running).",
+      "when_off": "The next backend in the Model list answers instead.",
       "terminal": "tmux attach -t prts-narrator",
       "terminal_hint": "Opens the narrator's live Claude Code screen. Close the window or press Ctrl+B then D to leave it running. Anything you type goes to the narrator."
     }

@@ -54,7 +54,7 @@ describe('config', () => {
     expect(rp.model).toBe('rp-model')
   })
   test('auto uses Claude Code while connected, the fallback otherwise', () => {
-    const c = withEnv({ X_BACKEND: 'auto', X_AUTO_FALLBACK: 'anthropic' }, () => readAiConfig('X'))
+    const c = withEnv({ X_BACKEND: 'auto', X_AUTO_FALLBACK: 'anthropic', X_ANTHROPIC_API_KEY: 'test-key' }, () => readAiConfig('X'))
     expect(apiBackendFor(c, true)).toBeNull()
     expect(apiBackendFor(c, false)).toBe('anthropic')
   })

@@ -2,7 +2,9 @@
 // PRTS_* settings; a module can read its own prefix (for example RP_*) and
 // fall back to the core's values for anything it does not set.
 //
-//   <P>_BACKEND        claude-code | anthropic | openai-compatible | auto
+//   <P>_BACKENDS       priority list with fallback: claude-code,local,api,anthropic (src/ai/routes.ts;
+//                      PRTS Control's Model settings write cache/models.json, which wins for /prts)
+//   <P>_BACKEND        claude-code | anthropic | openai-compatible | auto (the older single setting)
 //   <P>_AUTO_FALLBACK  backend for "auto" while no Claude Code narrator is connected
 //                      (anthropic | openai-compatible, default openai-compatible)
 //   <P>_MODEL          model id for the API backend
@@ -25,6 +27,8 @@
 //   <P>_WEB_SEARCH_URL MCP server for those searches (default https://mcp.exa.ai/mcp)
 // The Anthropic key is ANTHROPIC_API_KEY (or <P>_ANTHROPIC_API_KEY).
 
+import { chainAvailable, chainFor, legacyChain, parseRouteList, type RouteId } from './routes.ts'
+
 export type Backend = 'claude-code' | 'anthropic' | 'openai-compatible' | 'auto'
 export type ApiBackend = Exclude<Backend, 'claude-code' | 'auto'>
 
@@ -32,6 +36,10 @@ export type AiConfig = {
   /** Setting prefix this config was read from, for messages. */
   prefix: string
   backend: Backend
+  /** Routes in priority order from the .env settings (see src/ai/routes.ts). */
+  chain: RouteId[]
+  /** cache/models.json (PRTS Control) decides the order: /prts, and modules without their own setting. */
+  usesFile: boolean
   fallback: ApiBackend
   model?: string
   baseUrl: string
@@ -78,10 +86,15 @@ export function readAiConfig(prefix: string, base?: AiConfig): AiConfig {
   const num = (k: string) => (env(k) !== undefined && Number.isFinite(Number(env(k))) ? Number(env(k)) : undefined)
   const backend = parseBackend(env('BACKEND'), `${prefix}_BACKEND`) ?? base?.backend ?? 'claude-code'
   const fb = parseBackend(env('AUTO_FALLBACK'), `${prefix}_AUTO_FALLBACK`)
+  const fallback: ApiBackend = fb === 'anthropic' || fb === 'openai-compatible' ? fb : (base?.fallback ?? 'openai-compatible')
+  const list = parseRouteList(env('BACKENDS'), `${prefix}_BACKENDS`)
+  const own = !!list || !!env('BACKEND')
   return {
     prefix,
     backend,
-    fallback: fb === 'anthropic' || fb === 'openai-compatible' ? fb : (base?.fallback ?? 'openai-compatible'),
+    chain: list ?? (own || !base ? legacyChain({ backend, fallback }) : base.chain),
+    usesFile: prefix === 'PRTS' || (!own && !!base?.usesFile),
+    fallback,
     model: env('MODEL') ?? base?.model,
     baseUrl: (env('BASE_URL') ?? base?.baseUrl ?? 'http://127.0.0.1:8081/v1').replace(/\/+$/, ''),
     apiKey: env('API_KEY') ?? base?.apiKey,
@@ -101,19 +114,17 @@ export function readAiConfig(prefix: string, base?: AiConfig): AiConfig {
 }
 
 /** Can AI turns be answered at all right now? */
-export const aiAvailable = (c: AiConfig, claudeConnected: boolean) => claudeConnected || c.backend !== 'claude-code'
-/** The API backend to use for this turn, or null when the Claude Code narrator answers. */
+export const aiAvailable = (c: AiConfig, claudeConnected: boolean) => chainAvailable(chainFor(c), claudeConnected)
+/** The API backend that answers first right now, or null when the Claude Code narrator does (no health check). */
 export function apiBackendFor(c: AiConfig, claudeConnected: boolean): ApiBackend | null {
-  if (c.backend === 'claude-code') return null
-  if (c.backend === 'auto') return claudeConnected ? null : c.fallback
-  return c.backend
+  const first = chainFor(c).find(r => (r.kind === 'claude-code' ? claudeConnected : r.ready))
+  return !first || first.kind === 'claude-code' ? null : first.kind
 }
 /** Model id actually used for an API backend. */
 export const modelFor = (c: AiConfig, b: ApiBackend) => c.model ?? (b === 'anthropic' ? 'claude-sonnet-5-5' : 'local')
 /** Human-readable name of the backend, for /status. */
 export function describeBackend(c: AiConfig): string {
-  const api = (b: ApiBackend) => `${b === 'anthropic' ? 'Anthropic API' : 'OpenAI-compatible API'} (${c.label ?? modelFor(c, b)}${b === 'openai-compatible' && c.webSearch ? ', web search on' : ''})`
-  if (c.backend === 'claude-code') return 'Claude Code narrator'
-  if (c.backend === 'auto') return `Claude Code narrator, else ${api(c.fallback)}`
-  return api(c.backend)
+  const chain = chainFor(c)
+  if (!chain.length) return 'no backend switched on'
+  return chain.map(r => `${r.label}${r.kind === 'openai-compatible' && r.cfg.webSearch ? ' (web search on)' : ''}${r.ready ? '' : ` (${r.why})`}`).join(' → ')
 }

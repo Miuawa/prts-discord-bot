@@ -19,6 +19,17 @@ needs no `PRTS_MODULES` entry, and works whether or not other modules are enable
   **Custom...** to type any value (also the wait after a reply, the log size limit and how often
   the clean-up runs). Saved in
   `cache/cleanup.json`; the bot picks the change up within 10 minutes. A value in the bot's `.env` wins. See the main README, "Clean-up".
+- **Model** row: one row for everything that can answer `/prts` and the roleplay. **Backends...**
+  picks which backends are switched on and their order: the Claude narrator, the local model
+  (llama-server), a **hosted API** (any OpenAI-compatible service such as OpenRouter) and the
+  **Anthropic API**. The bot uses the first switched-on backend that is available; when a call
+  fails, the next one answers that same message, and the failed one rests for 5 minutes
+  (`PRTS_ROUTE_RETRY`). Start / Stop and Start on login act on the backends that run on this PC
+  (narrator, llama-server) and are switched on. The row's detail line shows the order, each
+  backend red when it can answer, amber when it is not set up, grey when off. Saved in
+  `cache/models.json`, which the bot re-reads at its next message (no restart); it never holds a
+  key, only the name of the `.env` variable that does. Without that file the bot keeps using
+  `PRTS_BACKENDS` or `PRTS_BACKEND` from `.env`.
 - Explains what being off means for each service, and asks before stopping the Discord bot.
 - **Logs** per service and **All logs**: a live view of the service journal
   (`journalctl --user -f`), with a level filter (everything, warnings, errors), a text
@@ -32,6 +43,10 @@ needs no `PRTS_MODULES` entry, and works whether or not other modules are enable
   does in the story ("Good morning, Doctor.", "Good afternoon, Doctor.", "Welcome home,
   Doctor."), and the Status report says "Verified. All systems operational." when nothing needs
   attention (PRTS's line in *Pignus*). Logs open in a terminal-black view.
+- **Look**: the dropdown in the header (or Look in the tray menu) switches between the PRTS
+  theme and **System**, the normal windows of your desktop (its own style, font and light or
+  dark mode). Saved as `"theme"` in `settings.json` (below); `PRTS_CONTROL_THEME=prts|system`
+  wins over it.
 - **How PRTS addresses you**: "Doctor" by default, as in the game. Press **Name...** in the
   window (or "How PRTS addresses you..." in the tray menu) to pick Doctor, the name of whoever is
   signed in to the computer, or a name you type. It is saved as `"name"` in `settings.json` next
@@ -99,6 +114,9 @@ Each entry:
 { "unit": "prts-bot.service", "label": "Discord bot", "detail": "shown under the name",
   "when_off": "shown while it is off", "confirm_stop": true }
 ```
+
+`"backend": "claude-code"` or `"backend": "local"` puts an entry into the Model row instead of
+a row of its own (the shipped lists do this for the narrator and llama-server).
 
 Remove entries you don't use (for example `prts-narrator.service` on an API-only setup), or
 add others, such as a module's units (`prts-rp-backup.timer`) or another model server.

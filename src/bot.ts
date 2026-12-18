@@ -59,10 +59,11 @@ import { ARK_COMMANDS, ARK_COMMAND_NAMES, handleArk, handleArkAutocomplete, hand
 import { PRTS_LOGO, emblemFiles, prefetchWikiImages, syncEmoji, registerItemEmoji } from './art.ts'
 import * as arkPlusData from './plus/data.ts'
 import { ARKPLUS_COMMANDS, ARKPLUS_NAMES, handleArkPlus, handleArkPlusAutocomplete, handleArkPlusButton, scheduleBrief, startAnnouncements, startReminders } from './arkplus.ts'
-import { readAiConfig, aiAvailable, apiBackendFor, describeBackend, type AiConfig, type ApiBackend } from './ai/config.ts'
+import { readAiConfig, aiAvailable, describeBackend, type AiConfig, type ApiBackend } from './ai/config.ts'
 import { handleApiTurn, recordUser, recordAssistant, type TurnHooks } from './ai/turns.ts'
 import { probe } from './ai/providers.ts'
 import { NarratorFailover } from './ai/failover.ts'
+import { chainFor, planTurn, RouteHealth, type Route } from './ai/routes.ts'
 import { CHAT_HOOKS, setCharacterLookup, setScheduleLookup } from './ai/chat.ts'
 import { imageRefs, type ImageRef } from './ai/images.ts'
 import { loadModules, setModuleAdminCheck, type PrtsModule, type AiRequest } from './modules.ts'
@@ -649,6 +650,15 @@ export const aiOnline = () => bridge !== null
 const failover = NarratorFailover.fromEnv(process.env, { log: line => process.stderr.write(`prts bot: ${line}\n`) })
 /** Connected and not in failover: AI events go to the narrator. */
 export const narratorAnswering = () => bridge !== null && !failover.active
+// Backend priority and fallback: see src/ai/routes.ts. A route whose call failed rests for PRTS_ROUTE_RETRY minutes.
+const routeHealth = RouteHealth.fromEnv(process.env, line => process.stderr.write(`prts bot: ${line}\n`))
+/** The routes to try for a turn of this config, best first. */
+const planFor = (cfg: AiConfig): Route[] => planTurn(chainFor(cfg), { connected: aiOnline(), answering: narratorAnswering() }, routeHealth)
+/** Does the first route right now go to an API model (not the narrator)? */
+const firstIsApi = (cfg: AiConfig) => {
+  const first = planFor(cfg)[0]
+  return !!first && first.kind !== 'claude-code'
+}
 
 // Deliver an AI event. The backend settings of the core (or of the module
 // named in meta.module) decide whether it goes to the Claude Code narrator or
@@ -667,14 +677,18 @@ function logChat(line: string): void {
 }
 
 type AiEvent = { content: string; meta: Record<string, string>; images?: ImageRef[] }
-function apiTurn(p: AiEvent, api: ApiBackend, cfg: AiConfig, mod: PrtsModule | undefined, recorded = false): void {
+/** An API turn on `routes[0]`; when its call fails, the next routes answer in order. */
+function apiTurn(p: AiEvent, routes: Route[], mod: PrtsModule | undefined, recorded = false): void {
+  const [first, ...next] = routes
+  const api = first.kind as ApiBackend
+  const cfg = first.cfg
   void handleApiTurn(
     p,
     api,
     cfg,
     hooksFor(mod),
     (chat_id, text) => {
-      logChat(`${cfg.label ?? api} replied in ${chat_id}: ${oneLine(text)}`)
+      logChat(`${first.label} (or its fallback) replied in ${chat_id}: ${oneLine(text)}`)
       return runTool('reply', { chat_id, text })
     },
     () => {
@@ -684,16 +698,32 @@ function apiTurn(p: AiEvent, api: ApiBackend, cfg: AiConfig, mod: PrtsModule | u
         .catch(() => {})
     },
     recorded,
+    {
+      first,
+      next,
+      health: routeHealth,
+      // A narrator further down the list: send it the turn as it is (already recorded in the history).
+      toNarrator: () => {
+        if (!bridge) return false
+        const s = slashChats.get(p.meta.chat_id)
+        if (s) s.api = false
+        const { images: _images, ...forClaude } = p
+        bridge.send(JSON.stringify({ type: 'event', method: 'notifications/claude/channel', params: forClaude }))
+        return true
+      },
+    },
   )
 }
 
-// A message went to the narrator: if no narrator reply comes in time, the fallback answers it.
-function watchNarrator(p: AiEvent, cfg: AiConfig, mod: PrtsModule | undefined): void {
+// A message went to the narrator: if no narrator reply comes in time, the next routes answer it.
+function watchNarrator(p: AiEvent, after: Route[], mod: PrtsModule | undefined): void {
+  const api = after.filter(r => r.kind !== 'claude-code')
+  if (!api.length) return
   failover.watch(() => {
     const s = slashChats.get(p.meta.chat_id)
     if (s) s.api = true
-    apiTurn(p, cfg.fallback, cfg, mod, true)
-  }, cfg.label ?? cfg.fallback)
+    apiTurn(p, api, mod, true)
+  }, api[0].label)
 }
 
 function emit(n: { method: string; params: unknown }): Promise<void> {
@@ -703,16 +733,17 @@ function emit(n: { method: string; params: unknown }): Promise<void> {
     n = { ...n, params: forClaude } // images are for API backends only; Claude Code uses download_attachment
     const mod = p.meta.module ? moduleByName.get(p.meta.module) : undefined
     const cfg = aiFor(mod)
-    const api = apiBackendFor(cfg, narratorAnswering())
+    const plan = planFor(cfg)
+    const first = plan[0]
     const where = p.meta.command ? `/${p.meta.command}${p.meta.subcommand ? ' ' + p.meta.subcommand : ''}` : `#${p.meta.chat_id}`
-    logChat(`${p.meta.user ?? '?'} in ${where} → ${api ? (cfg.label ?? api) : bridge ? 'narrator' : 'nobody (offline)'}: ${oneLine(p.content)}`)
-    if (api) {
-      apiTurn(p, api, cfg, mod)
+    logChat(`${p.meta.user ?? '?'} in ${where} → ${first ? first.label : bridge ? 'narrator' : 'nobody (offline)'}: ${oneLine(p.content)}`)
+    if (first && first.kind !== 'claude-code') {
+      apiTurn(p, plan, mod)
       return Promise.resolve()
     }
     if (bridge) {
       recordUser(p, hooksFor(mod))
-      if (cfg.backend === 'auto') watchNarrator(p, cfg, mod)
+      watchNarrator(p, plan.slice(1), mod)
     }
   }
   if (!bridge) return Promise.reject(new Error('no Claude session connected'))
@@ -1156,7 +1187,7 @@ async function handleSlash(interaction: ChatInputCommandInteraction | MessageCon
     ephemeral,
     answered: false,
     expiresAt: Date.now() + SLASH_TTL_MS - 30_000, // small safety margin
-    api: apiBackendFor(aiFor(mod), narratorAnswering()) !== null,
+    api: firstIsApi(aiFor(mod)),
     framed: !mod && (interaction.isMessageContextMenuCommand() || (interaction.isChatInputCommand() && command === 'prts' && interaction.options.getString('style') !== 'normal')),
   })
 
@@ -1442,7 +1473,7 @@ function watchPlainReply(msg: Message, chat_id: string, cfg: AiConfig): void {
     if ((lastReplyAt.get(chat_id) ?? 0) >= sentAt) return
     if (Date.now() - (offlineNoticeAt.get(chat_id) ?? 0) <= 10 * 60_000) return
     offlineNoticeAt.set(chat_id, Date.now())
-    const text = !aiAvailable(cfg, aiOnline()) ? offlineText(msg.author.id) : apiBackendFor(cfg, narratorAnswering()) ? SLOW_API_TEXT.replace('replace this notice', 'follow') : PLAIN_SLOW_TEXT
+    const text = !aiAvailable(cfg, aiOnline()) ? offlineText(msg.author.id) : firstIsApi(cfg) ? SLOW_API_TEXT.replace('replace this notice', 'follow') : PLAIN_SLOW_TEXT
     void msg.reply({ content: text, allowedMentions: { repliedUser: false } }).catch(() => {})
   }, PLAIN_SLOW_MS).unref()
 }
@@ -1460,21 +1491,28 @@ async function handleStatus(interaction: ChatInputCommandInteraction): Promise<v
   const waiting = [...slashChats.values()].filter(s => !s.answered).length
   const online = aiOnline()
   const started = online ? await narratorStartedAt() : null
-  // One line per distinct AI route: /prts and the roleplay module usually share one, so it is listed once.
-  const name = (cfg: typeof CORE_AI) => (b: ReturnType<typeof apiBackendFor> & string) =>
-    b === 'anthropic' ? 'Anthropic API' : `${cfg.label ?? 'local model'}${cfg.webSearch ? ', with web search' : ''}`
+  // One line per distinct backend list: /prts and modules usually share one, so it is listed once.
+  // Each backend in priority order with its state; the one answering now is marked "answering".
   const routes = new Map<string, string[]>()
   for (const { who, cfg } of [{ who: '/prts', cfg: CORE_AI }, ...MODULES.filter(m => m.ai).map(m => ({ who: m.name, cfg: m.ai! }))]) {
-    const api = apiBackendFor(cfg, narratorAnswering())
-    const check = api ? await probe(api, cfg) : ''
-    const reachable = /reachable|key set/.test(check) && !/not reachable|no API key/.test(check)
-    const now = api ? `${name(cfg)(api)} (${reachable ? 'reachable' : 'not reachable'})` : online ? 'Claude narrator' : 'nobody (narrator offline)'
-    const switched = online && api && cfg.backend === 'auto' ? ` (narrator not answering, retry in ${fmtSpan(Math.max(0, failover.retryAt - Date.now()))})` : ''
-    const backup = cfg.backend === 'auto' ? `${switched} · backup: ${name(cfg)(cfg.fallback)}` : ''
-    const line = `${now}${backup}`
+    const chain = chainFor(cfg)
+    const first = planFor(cfg)[0]
+    const parts: string[] = []
+    for (const r of chain) {
+      let state: string
+      if (r.kind === 'claude-code') state = !online ? 'offline' : failover.active ? `not answering, retry in ${fmtSpan(Math.max(0, failover.retryAt - Date.now()))}` : 'online'
+      else if (!r.ready) state = r.why ?? 'not set up'
+      else if (routeHealth.isDown(r)) state = `failed, retry in ${fmtSpan(Math.max(0, routeHealth.downUntil(r) - Date.now()))}`
+      else {
+        const check = await probe(r.kind, r.cfg)
+        state = /not reachable|no API key|answered \d/.test(check) ? 'not reachable' : r.kind === 'anthropic' ? 'key set' : 'reachable'
+      }
+      parts.push(`${r.label}${r.kind === 'openai-compatible' && r.cfg.webSearch ? ' + web search' : ''} (${first?.id === r.id ? `answering, ${state}` : state})`)
+    }
+    const line = parts.join(' → ') || 'no backend switched on'
     routes.set(line, [...(routes.get(line) ?? []), who])
   }
-  const ok = online || CORE_AI.backend !== 'claude-code'
+  const ok = aiAvailable(CORE_AI, online)
   // A system readout, like the PRTS terminal: one "> key  value" line each, nothing clickable needed.
   const pad = (k: string) => `> ${k}`.padEnd(18)
   const host = guard && cleared(interaction.user.id, 'ai') ? ` · host ${guard.holder.host}` : ''

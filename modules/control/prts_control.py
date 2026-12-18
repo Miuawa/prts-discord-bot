@@ -171,6 +171,127 @@ def cleanup_summary(c):
     return f"Deletes {files} · {chats}"
 
 
+# ─────────────────────── Model: which backends answer, in order ───────────────────────
+# One "Model" row stands for every way PRTS can get a reply. The order and the switched-on
+# backends go to cache/models.json, which the bot re-reads at its next message
+# (src/ai/routes.ts): the first backend that is available answers, and when its call fails
+# the next one answers the same message. Keys never go in that file, only the name of the
+# .env variable that holds one.
+MODELS_FILE = Path(os.environ["PRTS_MODELS_FILE"]) if os.environ.get("PRTS_MODELS_FILE") else CACHE_DIR / "models.json"
+ROUTES = {
+    "claude-code": ("Claude narrator", "The Claude Code session (Pro/Max plan). This row starts and stops it."),
+    "local": ("Local model", "llama-server on this PC (LLAMA_MODEL in .env), or any OpenAI-style server you run. "
+                             "This row starts and stops llama-server."),
+    "api": ("Hosted API", "Any OpenAI-compatible service: OpenRouter, OpenAI, a server on another PC..."),
+    "anthropic": ("Anthropic API", "Claude through the Anthropic API, paid per use."),
+}
+ROUTE_ALIASES = {"claude": "claude-code", "narrator": "claude-code", "openai-compatible": "local", "openai": "local",
+                 "llama": "local", "remote": "api", "openrouter": "api"}
+# services.json rows that belong to the Model row ("backend" in services.json, else by unit name).
+SERVICE_ROUTE = {"llama-server": "local", "prts-narrator": "claude-code"}
+KEY_DEFAULT = {"api": "PRTS_REMOTE_API_KEY", "anthropic": "ANTHROPIC_API_KEY"}
+ENV_NAME = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
+
+
+def service_route(s):
+    r = s.get("backend") or SERVICE_ROUTE.get(s["unit"].removesuffix(".service"))
+    return r if r in ROUTES else None
+
+
+def route_id(name):
+    n = str(name).strip().lower()
+    n = ROUTE_ALIASES.get(n, n)
+    return n if n in ROUTES else None
+
+
+def bot_env():
+    """The bot's settings as it reads them: the environment, then the repo's .env, then the Discord
+    state folder's .env (src/env.ts). Only read for non-secret values and to see whether a key is set."""
+    out = {}
+    state = Path(os.environ.get("DISCORD_STATE_DIR", Path.home() / ".claude" / "channels" / "discord"))
+    for f in (Path(os.environ.get("PRTS_ENV_FILE", ROOT / ".env")), state / ".env"):
+        try:
+            lines = f.read_text(encoding="utf-8-sig").splitlines()
+        except OSError:
+            continue
+        for line in lines:
+            m = re.match(r"^\s*(\w+)\s*=\s*(.*?)\s*$", line)
+            if m and m.group(1) not in out:
+                out[m.group(1)] = re.sub(r"^(['\"])(.*)\1$", r"\2", m.group(2))
+    return {**out, **{k: v for k, v in os.environ.items() if k.startswith(("PRTS_", "ANTHROPIC_")) or k in out}}
+
+
+def env_order(env):
+    """The order the bot uses without cache/models.json: PRTS_BACKENDS, else PRTS_BACKEND."""
+    listed = [route_id(x) for x in env.get("PRTS_BACKENDS", "").split(",") if x.strip()]
+    listed = list(dict.fromkeys(x for x in listed if x))
+    if listed:
+        return listed
+    backend = route_id(env.get("PRTS_BACKEND", "") or "claude-code")
+    fallback = "anthropic" if env.get("PRTS_AUTO_FALLBACK", "").strip().lower() == "anthropic" else "local"
+    if env.get("PRTS_BACKEND", "").strip().lower() == "auto":
+        return ["claude-code", fallback]
+    return [backend or "claude-code"]
+
+
+def read_models():
+    """Every backend in priority order: [{"id", "on", "base_url", "model", "key_env"}], the off ones last."""
+    f = read_json(MODELS_FILE)
+    entries = []
+    if isinstance(f, dict) and isinstance(f.get("backends"), list):
+        for b in f["backends"]:
+            rid = route_id(b.get("id", "")) if isinstance(b, dict) else None
+            if rid and rid not in [e["id"] for e in entries]:
+                key = str(b.get("key_env") or "").strip()
+                entries.append({"id": rid, "on": b.get("on") is not False,
+                                "base_url": str(b.get("base_url") or "").strip(), "model": str(b.get("model") or "").strip(),
+                                "key_env": key if ENV_NAME.match(key) else ""})
+    else:
+        entries = [{"id": rid, "on": True, "base_url": "", "model": "", "key_env": ""} for rid in env_order(bot_env())]
+    for rid in ROUTES:
+        if rid not in [e["id"] for e in entries]:
+            entries.append({"id": rid, "on": False, "base_url": "", "model": "", "key_env": ""})
+    return entries
+
+
+def write_models(entries):
+    out = []
+    for e in entries:
+        d = {"id": e["id"], "on": bool(e["on"])}
+        for k in ("base_url", "model", "key_env"):
+            if e.get(k):
+                d[k] = e[k]
+        out.append(d)
+    MODELS_FILE.parent.mkdir(parents=True, exist_ok=True)
+    tmp = MODELS_FILE.with_suffix(".tmp")
+    tmp.write_text(json.dumps({"_comment": "Written by PRTS Control (Model > Backends). The bot answers with the first "
+                                           "switched-on backend that works. Keys stay in .env: key_env names the variable.",
+                               "backends": out}, indent=1) + "\n", encoding="utf-8")
+    os.replace(tmp, MODELS_FILE)
+
+
+def route_check(e, env=None):
+    """(ready, short note) for a backend that needs no process: is it set up?"""
+    env = bot_env() if env is None else env
+    if e["id"] == "api":
+        url = e["base_url"] or env.get("PRTS_REMOTE_BASE_URL", "")
+        key = e["key_env"] or KEY_DEFAULT["api"]
+        if not url:
+            return False, "no server URL"
+        host = re.sub(r"^\w+://", "", url).split("/")[0]
+        return True, f"{host} · {'key set' if env.get(key) else 'no key'}"
+    if e["id"] == "anthropic":
+        key = e["key_env"] or KEY_DEFAULT["anthropic"]
+        return (True, "key set") if env.get(key) else (False, f"no API key ({key})")
+    return True, ""
+
+
+def models_summary(entries=None, sep=" → "):
+    entries = read_models() if entries is None else entries
+    on = [ROUTES[e["id"]][0] for e in entries if e["on"]]
+    return sep.join(on) if on else "no backend switched on"
+
+
 # ───────────────────────────── Linux: systemd ─────────────────────────────
 class Systemd:
     name = "systemd"
@@ -540,6 +661,7 @@ def print_status():
         print(f"{'Backups':<16} {BACKEND.backup_id:<24} {b['summary']}")
     print(f"{'Registry':<16} {'':<24} {registry(bot_on)[0]}")
     print(f"{'Clean-up':<16} {'cache/cleanup.json':<24} {cleanup_summary(read_cleanup())}")
+    print(f"{'Model':<16} {'cache/models.json':<24} {models_summary(sep=' > ')}")  # plain ASCII: a Windows console may not print arrows
 
 
 if __name__ == "__main__" and "--status" in sys.argv:
@@ -552,7 +674,8 @@ try:
     from PyQt6.QtWidgets import (QApplication, QSystemTrayIcon, QMenu, QWidget, QLabel, QPushButton,
                                  QCheckBox, QGridLayout, QVBoxLayout, QHBoxLayout, QMessageBox, QFrame,
                                  QPlainTextEdit, QComboBox, QLineEdit, QDialog, QFormLayout,
-                                 QSpinBox, QDialogButtonBox, QRadioButton)
+                                 QSpinBox, QDialogButtonBox, QRadioButton, QListWidget,
+                                 QListWidgetItem, QAbstractItemView)
 except ImportError:
     try:
         from PySide6.QtCore import Qt, QTimer, QLockFile, QDir, QProcess, QPointF
@@ -560,7 +683,8 @@ except ImportError:
         from PySide6.QtWidgets import (QApplication, QSystemTrayIcon, QMenu, QWidget, QLabel, QPushButton,
                                        QCheckBox, QGridLayout, QVBoxLayout, QHBoxLayout, QMessageBox, QFrame,
                                        QPlainTextEdit, QComboBox, QLineEdit, QDialog, QFormLayout,
-                                 QSpinBox, QDialogButtonBox, QRadioButton)
+                                 QSpinBox, QDialogButtonBox, QRadioButton, QListWidget,
+                                 QListWidgetItem, QAbstractItemView)
     except ImportError:
         if WINDOWS:
             msg = ("PRTS Control needs PyQt6, and this Python can't load it:\n" + sys.executable + "\n\nInstall it with:\n\n"
@@ -654,12 +778,25 @@ QMenu::separator {{ height: 1px; background: {LINE}; margin: 4px 8px; }}
 QMenu::indicator:checked {{ background: {RED}; border: 1px solid {RED}; width: 8px; height: 8px; }}
 QMenu::indicator:unchecked {{ border: 1px solid #55555e; width: 8px; height: 8px; }}
 QMessageBox, QDialog {{ background: {BG}; }}
+QListWidget {{ background: {PANEL}; border: 1px solid {LINE}; outline: none; padding: 2px; }}
+QListWidget::item {{ padding: 6px 6px; border-left: 3px solid transparent; }}
+QListWidget::item:selected {{ background: #1e1e23; color: {TEXT}; border-left: 3px solid {RED}; }}
+QListWidget::indicator {{ width: 11px; height: 11px; border: 1px solid #55555e; background: {BG}; }}
+QListWidget::indicator:checked {{ background: {RED}; border-color: {RED}; }}
 """
 
 
+# The look: "prts" (the PRTS theme above) or "system" (the normal windows of this desktop).
+THEMES = [("prts", "PRTS"), ("system", "System (normal windows)")]
+THEME = {"name": "prts", "style": None, "font": None, "palette": None}
+
+
 def ui_font(size=None, bold=False, spacing=None):
-    f = QFont()
-    f.setFamilies(FONT_FAMILIES)
+    if THEME["name"] == "system" and THEME["font"] is not None:
+        f = QFont(THEME["font"])
+    else:
+        f = QFont()
+        f.setFamilies(FONT_FAMILIES)
     if size:
         f.setPointSizeF(size)
     f.setBold(bold)
@@ -670,7 +807,7 @@ def ui_font(size=None, bold=False, spacing=None):
 
 def dark_titlebar(widget):
     """Windows 10/11: a dark title bar to match the window (DWMWA_USE_IMMERSIVE_DARK_MODE)."""
-    if os.name != "nt":
+    if os.name != "nt" or THEME["name"] != "prts":
         return
     try:
         import ctypes
@@ -803,14 +940,43 @@ def owner_name():
     return account_name() if name == ACCOUNT else name
 
 
-def save_name(name):
+def theme_setting():
+    """The saved look: PRTS_CONTROL_THEME, or "theme" in prts-control/settings.json, else "prts"."""
+    name = os.environ.get("PRTS_CONTROL_THEME") or (read_json(SETTINGS_FILE) or {}).get("theme")
+    return name if name in dict(THEMES) else "prts"
+
+
+def apply_theme(qapp, name):
+    """Switches the whole app between the PRTS theme and the desktop's own look."""
+    if THEME["style"] is None:  # remember the desktop's own look before changing anything
+        THEME["style"], THEME["font"], THEME["palette"] = qapp.style().name(), QFont(qapp.font()), qapp.palette()
+    THEME["name"] = name if name in dict(THEMES) else "prts"
+    if THEME["name"] == "prts":
+        qapp.setStyle("Fusion")  # the same look on Windows and Linux, styled by STYLE
+        qapp.setPalette(qapp.style().standardPalette())
+        qapp.setFont(ui_font(10))
+        qapp.setFont(ui_font(10), "QMenu")
+        qapp.setStyleSheet(STYLE)
+    else:
+        qapp.setStyleSheet("")
+        qapp.setStyle(THEME["style"])
+        qapp.setPalette(THEME["palette"])
+        qapp.setFont(THEME["font"])
+        qapp.setFont(THEME["font"], "QMenu")
+
+
+def save_setting(key, value):
     cfg = read_json(SETTINGS_FILE)
     cfg = cfg if isinstance(cfg, dict) else {}
-    cfg["name"] = name
+    cfg[key] = value
     SETTINGS_FILE.parent.mkdir(parents=True, exist_ok=True)
     tmp = SETTINGS_FILE.with_suffix(".tmp")
     tmp.write_text(json.dumps(cfg, indent=1) + "\n", encoding="utf-8")
     os.replace(tmp, SETTINGS_FILE)
+
+
+def save_name(name):
+    save_setting("name", name)
 
 
 def greeting(name):
@@ -1139,6 +1305,159 @@ class NameDialog(QDialog):
         super().showEvent(ev)
 
 
+class ModelDialog(QDialog):
+    """The Model row's backends: which ones answer, in which order, and where each one is."""
+
+    def __init__(self, parent, states_text):
+        super().__init__(parent)
+        self.setWindowTitle("PRTS · Model")
+        self.env = bot_env()
+        self.entries = {e["id"]: dict(e) for e in read_models()}
+        self.states_text = states_text  # route id -> what its process is doing ("running", "off")
+        self.current = None
+        lay = QVBoxLayout(self)
+        lay.setContentsMargins(16, 14, 16, 12)
+        head = QLabel("PRTS · MODEL")
+        head.setObjectName("kicker")
+        head.setFont(ui_font(9, True, 2))
+        lay.addWidget(head)
+        intro = QLabel("Who answers /prts, in order. PRTS uses the first switched-on backend that is available; "
+                       "if it fails, the next one answers the same message. Drag to reorder, or use Up and Down.")
+        intro.setWordWrap(True)
+        lay.addWidget(intro)
+        body = QHBoxLayout()
+        left = QVBoxLayout()
+        self.list = QListWidget()
+        self.list.setDragDropMode(QAbstractItemView.DragDropMode.InternalMove)
+        self.list.setMinimumWidth(250)
+        for e in read_models():
+            it = QListWidgetItem()
+            it.setData(Qt.ItemDataRole.UserRole, e["id"])
+            it.setFlags(it.flags() | Qt.ItemFlag.ItemIsUserCheckable)
+            it.setCheckState(Qt.CheckState.Checked if e["on"] else Qt.CheckState.Unchecked)
+            self.list.addItem(it)
+        self.list.currentItemChanged.connect(self.show_entry)
+        self.list.itemChanged.connect(lambda _it: self.relabel())
+        self.list.model().rowsMoved.connect(lambda *_: self.relabel())
+        left.addWidget(self.list, 1)
+        moves = QHBoxLayout()
+        up, down = QPushButton("Up"), QPushButton("Down")
+        up.clicked.connect(lambda: self.move(-1))
+        down.clicked.connect(lambda: self.move(1))
+        moves.addWidget(up)
+        moves.addWidget(down)
+        moves.addStretch(1)
+        left.addLayout(moves)
+        body.addLayout(left)
+        right = QVBoxLayout()
+        self.title = QLabel()
+        self.title.setFont(ui_font(11, True))
+        self.hint = QLabel()
+        self.hint.setWordWrap(True)
+        self.hint.setObjectName("dim")
+        right.addWidget(self.title)
+        right.addWidget(self.hint)
+        form = QFormLayout()
+        self.url, self.model, self.key = QLineEdit(), QLineEdit(), QLineEdit()
+        self.key.setToolTip("The name of the .env variable that holds the key (never the key itself)")
+        form.addRow("Server URL", self.url)
+        form.addRow("Model", self.model)
+        form.addRow("Key variable", self.key)
+        self.form = form
+        right.addLayout(form)
+        self.state = QLabel()
+        self.state.setWordWrap(True)
+        right.addWidget(self.state)
+        right.addStretch(1)
+        body.addLayout(right, 1)
+        lay.addLayout(body, 1)
+        note = QLabel("Keys stay in .env. The bot reads this list at its next message, so no restart is needed. "
+                      "A backend that failed is tried again after 5 minutes (PRTS_ROUTE_RETRY).")
+        note.setWordWrap(True)
+        note.setObjectName("dim")
+        lay.addWidget(note)
+        buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Save | QDialogButtonBox.StandardButton.Cancel)
+        buttons.accepted.connect(self.accept)
+        buttons.rejected.connect(self.reject)
+        lay.addWidget(buttons)
+        self.setMinimumSize(640, 420)
+        self.relabel()
+        self.list.setCurrentRow(0)
+
+    def relabel(self):
+        self.list.blockSignals(True)
+        n = 0
+        for i in range(self.list.count()):
+            it = self.list.item(i)
+            rid = it.data(Qt.ItemDataRole.UserRole)
+            on = it.checkState() == Qt.CheckState.Checked
+            n += on
+            it.setText(f"{n}.  {ROUTES[rid][0]}" if on else f"–   {ROUTES[rid][0]} (off)")
+        self.list.blockSignals(False)
+
+    def move(self, step):
+        row = self.list.currentRow()
+        to = row + step
+        if row < 0 or not 0 <= to < self.list.count():
+            return
+        it = self.list.takeItem(row)
+        self.list.insertItem(to, it)
+        self.list.setCurrentRow(to)
+        self.relabel()
+
+    def keep_fields(self):
+        if self.current:
+            e = self.entries[self.current]
+            e["base_url"], e["model"] = self.url.text().strip(), self.model.text().strip()
+            key = self.key.text().strip()
+            e["key_env"] = key if ENV_NAME.match(key) else ""
+
+    def show_entry(self, it, _prev=None):
+        self.keep_fields()
+        if it is None:
+            return
+        rid = it.data(Qt.ItemDataRole.UserRole)
+        self.current = rid
+        e = self.entries[rid]
+        self.title.setText(ROUTES[rid][0])
+        self.hint.setText(ROUTES[rid][1])
+        uses = {"claude-code": (), "local": ("url", "model"), "api": ("url", "model", "key"), "anthropic": ("model", "key")}[rid]
+        env = self.env
+        defaults = {
+            "local": (env.get("PRTS_BASE_URL") or "http://127.0.0.1:8081/v1", env.get("PRTS_MODEL") or "local", ""),
+            "api": (env.get("PRTS_REMOTE_BASE_URL") or "https://openrouter.ai/api/v1", env.get("PRTS_REMOTE_MODEL") or "model id", KEY_DEFAULT["api"]),
+            "anthropic": ("", env.get("PRTS_ANTHROPIC_MODEL") or "claude-sonnet-5-5", KEY_DEFAULT["anthropic"]),
+        }.get(rid, ("", "", ""))
+        for name, box, value, ph in (("url", self.url, e["base_url"], defaults[0]), ("model", self.model, e["model"], defaults[1]),
+                                     ("key", self.key, e["key_env"], defaults[2])):
+            box.setText(value)
+            box.setPlaceholderText(ph)
+            box.setVisible(name in uses)
+            self.form.labelForField(box).setVisible(name in uses)
+        if rid == "claude-code":
+            state = f"Narrator: {self.states_text.get(rid, 'unknown')}. Its model is PRTS_NARRATOR_MODEL in .env."
+        elif rid == "local":
+            state = f"llama-server: {self.states_text.get(rid, 'not managed here')}."
+        else:
+            ready, why = route_check(e, env)
+            state = f"<span style='color:{RED if ready else AMBER}'>{'Ready' if ready else 'Not set up'}: {why}</span>"
+        self.state.setText(state)
+
+    def values(self):
+        self.keep_fields()
+        out = []
+        for i in range(self.list.count()):
+            it = self.list.item(i)
+            e = dict(self.entries[it.data(Qt.ItemDataRole.UserRole)])
+            e["on"] = it.checkState() == Qt.CheckState.Checked
+            out.append(e)
+        return out
+
+    def showEvent(self, ev):
+        dark_titlebar(self)
+        super().showEvent(ev)
+
+
 def section_label(text):
     """A section heading in the game's style: small red capitals behind a red bar."""
     lab = QLabel(text.upper())
@@ -1197,6 +1516,13 @@ class Window(QWidget):
         who = QPushButton("Name...")
         who.setToolTip("How PRTS addresses you: Doctor, your account name, or a name you choose")
         who.clicked.connect(app.set_name)
+        look = QComboBox()
+        look.setToolTip("The look of PRTS Control: the PRTS theme, or the normal windows of this desktop")
+        for key, text in THEMES:
+            look.addItem(f"Look: {text}", key)
+        look.setCurrentIndex([k for k, _ in THEMES].index(THEME["name"]))
+        look.activated.connect(lambda i: app.set_theme(THEMES[i][0]))
+        head.addWidget(look, 0, Qt.AlignmentFlag.AlignTop)
         head.addWidget(who, 0, Qt.AlignmentFlag.AlignTop)
         outer.addLayout(head)
         red = QFrame()
@@ -1213,7 +1539,12 @@ class Window(QWidget):
         grid.addWidget(section_label("Services"), r, 0, 1, 7)
         r += 1
         self.rows = {}
+        self.model_row = None
         for s in app.services:
+            if service_route(s):
+                if self.model_row is None:
+                    r = self.add_model_row(grid, r)
+                continue
             dot = QLabel()
             name = QLabel(name_html(s["label"], s.get("detail", s["unit"])))
             name.setWordWrap(True)
@@ -1241,6 +1572,8 @@ class Window(QWidget):
                 grid.addWidget(term, r, 6)
             self.rows[s["unit"]] = (dot, status, btn, login)
             r += 1
+        if self.model_row is None and app.model_parts():
+            r = self.add_model_row(grid, r)
         hl = QFrame()
         hl.setObjectName("hline")
         grid.addWidget(hl, r, 0, 1, 7)
@@ -1340,6 +1673,44 @@ class Window(QWidget):
         self.setMinimumWidth(860)
         self.resize(860, 640)
 
+    def add_model_row(self, grid, r):
+        """One row for every backend: the services it starts (narrator, local model) and the APIs."""
+        app = self.app
+        dot = QLabel()
+        name = QLabel()
+        name.setWordWrap(True)
+        name.setMinimumWidth(250)
+        status = QLabel()
+        status.setObjectName("badge")
+        status.setFont(ui_font(8.5, True, 1.5))
+        status.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        status.setFixedSize(96, 24)
+        btn = QPushButton()
+        btn.setMinimumWidth(80)
+        btn.clicked.connect(app.toggle_model)
+        login = QCheckBox("Start on login")
+        login.setToolTip("Start the switched-on backends that run on this PC when you log in")
+        login.clicked.connect(app.set_model_login)
+        logs = QPushButton("Logs")
+        logs.setToolTip("Live log of " + ", ".join(BACKEND.log_label(s) for s in app.model_parts()))
+        logs.clicked.connect(lambda: app.show_logs(app.model_parts()))
+        logs.setEnabled(not WINDOWS or any(log_files(s) for s in app.model_parts()))
+        backends = QPushButton("Backends...")
+        backends.setToolTip("Choose which backends answer and in which order: Claude narrator, local model, a hosted API, the Anthropic API")
+        backends.clicked.connect(app.edit_models)
+        for c, w in enumerate((dot, name, status, btn, login, logs, backends)):
+            grid.addWidget(w, r, c, Qt.AlignmentFlag.AlignVCenter)
+        r += 1
+        for s in app.model_parts():
+            if s.get("terminal"):
+                term = QPushButton(f"{s['label']} terminal")
+                term.setToolTip(s.get("terminal_hint", s["terminal"]))
+                term.clicked.connect(lambda _=False, s=s: app.open_terminal(s))
+                grid.addWidget(term, r, 3, 1, 2, Qt.AlignmentFlag.AlignLeft)
+                r += 1
+        self.model_row = (dot, name, status, btn, login)
+        return r
+
     def choice_box(self, label, choices, key, tip):
         box = QComboBox()
         box.setToolTip(tip)
@@ -1389,7 +1760,22 @@ class Window(QWidget):
         self.greeting.setText(greeting(owner_name()))
         self.clock.setText(f"Terminal · {THIS_DEVICE} · {time.strftime('%Y-%m-%d %H:%M')}")
         notes = []
+        if self.model_row:
+            m = self.app.model_view()
+            dot, name, status, btn, login = self.model_row
+            dot.setPixmap(row_pixmap(m["color"], m["lit"]))
+            name.setText(f"<b>Model</b><br>{m['chain_html']}")
+            status.setText(m["text"].upper())
+            status.setStyleSheet(f"QLabel#badge {{ color: {m['color']}; border: 1px solid {m['color']}; padding: 1px 7px; }}")
+            btn.setText("Stop" if m["running"] else "Start")
+            set_role(btn, "" if m["running"] or not m["need"] else "primary")
+            btn.setEnabled(m["running"] or bool(m["need"]))
+            login.setEnabled(bool(m["need"]))
+            login.setChecked(m["login"])
+            notes.extend(m["notes"])
         for s in self.app.services:
+            if service_route(s):
+                continue
             active, enabled = states[s["unit"]]
             text, color = STATE_TEXT.get(active, (active.capitalize(), GREY))
             dot, status, btn, login = self.rows[s["unit"]]
@@ -1459,17 +1845,28 @@ class Control:
         title.setEnabled(False)
         self.menu.addSeparator()
         self.actions = {}
+        self.model_action = None
         for s in self.services:
+            if service_route(s):
+                if self.model_action is None:
+                    self.model_action = QAction("Model", self.menu, checkable=True)
+                    self.model_action.triggered.connect(lambda _=False: self.toggle_model())
+                    self.menu.addAction(self.model_action)
+                continue
             a = QAction(s["label"], self.menu, checkable=True)
             a.triggered.connect(lambda _=False, s=s: self.toggle(s))
             self.menu.addAction(a)
             self.actions[s["unit"]] = a
+        if self.model_parts():
+            self.menu.addAction("Model backends...", self.edit_models)
         self.menu.addSeparator()
         self.menu.addAction("Start all", self.start_all)
         self.menu.addAction("Stop all", self.stop_all)
         self.menu.addSeparator()
         logs = self.menu.addMenu("Logs")
         logs.addAction("All services", lambda: self.show_logs(self.services))
+        if self.model_parts():
+            logs.addAction("Model", lambda: self.show_logs(self.model_parts()))
         logs.addSeparator()
         for s in self.services:
             logs.addAction(s["label"], lambda s=s: self.show_logs([s]))
@@ -1482,6 +1879,13 @@ class Control:
         self.menu.addAction("Back up now", self.backup_now)
         self.menu.addAction("Open PRTS Control", self.show_window)
         self.menu.addAction("How PRTS addresses you...", self.set_name)
+        look = self.menu.addMenu("Look")
+        self.theme_actions = {}
+        for key, text in THEMES:
+            a = look.addAction(text, lambda key=key: self.set_theme(key))
+            a.setCheckable(True)
+            a.setChecked(key == THEME["name"])
+            self.theme_actions[key] = a
         self.menu.addAction("Quit (services keep running)", qapp.quit)
         self.tray.setContextMenu(self.menu)
         self.tray.activated.connect(self.on_activated)
@@ -1525,8 +1929,18 @@ class Control:
     def refresh(self):
         BACKEND.refresh()
         self.states = {s["unit"]: BACKEND.state(s) for s in self.services}
-        up = [s for s in self.services if self.states[s["unit"]][0] == "active"]
+        # The tray counts the Model row as one service: up when every switched-on backend runs.
+        plain = [s for s in self.services if not service_route(s)]
+        up = [s for s in plain if self.states[s["unit"]][0] == "active"]
         busy = any(self.states[s["unit"]][0] in ("activating", "deactivating", "reloading") for s in self.services)
+        rows = len(plain)
+        if self.model_parts():
+            rows += 1
+            m = self.model_view()
+            if m["text"] in ("Running", "Ready"):
+                up.append(None)
+            elif m["text"] in ("Partial", "API only", "Failed"):
+                busy = True
         bot = bot_service(self.services)
         self.reg = registry(bool(bot and self.states[bot["unit"]][0] == "active"))
         if self.reg[1] == "warn" and self.last_reg_level not in (None, "warn"):
@@ -1536,7 +1950,7 @@ class Control:
         # another device holds PRTS, grey outline = all off.
         if busy:
             color = AMBER
-        elif len(up) == len(self.services):
+        elif len(up) == rows:
             color = RED
         elif not up:
             color = GREY
@@ -1548,7 +1962,13 @@ class Control:
             self.tray_color = color
             self.tray.setIcon(status_icon(color, lit=color != GREY))
         lines = []
+        if self.model_action is not None:
+            m = self.model_view()
+            self.model_action.setChecked(m["running"])
+            lines.append(f"Model: {m['text']} ({models_summary(m['entries'])})")
         for s in self.services:
+            if service_route(s):
+                continue
             a, _ = self.states[s["unit"]]
             self.actions[s["unit"]].setChecked(a in ("active", "activating"))
             lines.append(f"{s['label']}: {STATE_TEXT.get(a, (a, None))[0]}")
@@ -1586,13 +2006,16 @@ class Control:
                                   QSystemTrayIcon.MessageIcon.Information, 2500)
 
     def start_all(self):
+        need = self.model_view()["need"] if self.model_parts() else []
         for s in self.services:
+            if service_route(s) and s not in need:
+                continue
             if not WINDOWS or not self.is_on(s):
                 BACKEND.act("start", s)
         QTimer.singleShot(300, self.refresh)
 
     def stop_all(self):
-        if not self.confirm("Stop all PRTS services?\n\nPRTS goes offline on Discord and the local model stops."):
+        if not self.confirm("Stop all PRTS services?\n\nPRTS goes offline on Discord, and the narrator and the local model stop."):
             return
         for s in reversed(self.services):
             BACKEND.act("stop", s)
@@ -1636,6 +2059,134 @@ class Control:
                 QMessageBox.warning(parent, "PRTS Control", f"Could not save the name: {e}")
             self.window.refresh(self.states)
 
+    # ── the Model row ──
+    def model_parts(self):
+        """services.json rows that belong to the Model row (narrator, local model)."""
+        return [s for s in self.services if service_route(s)]
+
+    def model_view(self):
+        """State of the Model row from the switched-on backends and the services they need."""
+        entries = read_models()
+        env = bot_env()
+        parts = {service_route(s): s for s in self.model_parts()}
+        on = [e for e in entries if e["on"]]
+        need = [parts[e["id"]] for e in on if e["id"] in parts]
+        state = {rid: self.states.get(s["unit"], ("unknown", False)) for rid, s in parts.items()}
+        act = {rid: st[0] for rid, st in state.items()}
+        cloud = [e for e in on if e["id"] not in parts and route_check(e, env)[0]]
+        need_act = [act[service_route(s)] for s in need]
+        running = any(a in ("active", "activating", "reloading") for a in act.values())
+        if "unknown" in need_act:
+            text, color = "Checking", GREY
+        elif any(a in ("activating", "reloading") for a in need_act):
+            text, color = "Starting", AMBER
+        elif any(a == "deactivating" for a in act.values()):
+            text, color = "Stopping", AMBER
+        elif "failed" in need_act:
+            text, color = "Failed", AMBER
+        elif need and all(a == "active" for a in need_act):
+            text, color = "Running", RED
+        elif need and any(a == "active" for a in need_act):
+            text, color = "Partial", AMBER
+        elif not need and cloud:
+            text, color = "Ready", RED
+        elif cloud:
+            text, color = "API only", AMBER
+        elif not on:
+            text, color = "No backend", GREY
+        else:
+            text, color = "Off", GREY
+        # The chain, each backend in its own colour: red = can answer now, amber = not set up, grey = off.
+        chain, notes, answers = [], [], False
+        for e in on:
+            label = ROUTES[e["id"]][0]
+            if e["id"] in parts:
+                ok = act[e["id"]] == "active"
+                note = STATE_TEXT.get(act[e["id"]], (act[e["id"]], GREY))[0].lower()
+                c = RED if ok else (AMBER if act[e["id"]] in ("activating", "failed") else GREY)
+            else:
+                ok, note = route_check(e, env)
+                c = RED if ok else AMBER
+            answers = answers or ok
+            chain.append(f"<span style='color:{c}'>{label}</span> <span style='color:{DIM}'>({note})</span>")
+        chain_html = " → ".join(chain) if chain else f"<span style='color:{DIM}'>No backend is switched on: press Backends...</span>"
+        for e in on:
+            if e["id"] in parts and act[e["id"]] in ("inactive", "failed") and answers:
+                notes.append(f"<b>{ROUTES[e['id']][0]} is off.</b> The next backend in the Model list answers instead.")
+            elif e["id"] not in parts and not route_check(e, env)[0]:
+                notes.append(f"<b style='color:{AMBER}'>{ROUTES[e['id']][0]} is not set up</b> ({route_check(e, env)[1]}). "
+                             "It is skipped until it is: Backends... or .env.")
+            if e["id"] in parts and act[e["id"]] == "failed":
+                notes.append(f"<b style='color:{AMBER}'>{ROUTES[e['id']][0]} failed.</b> Press Start to try again, or Logs to see why.")
+        if not answers and "unknown" not in need_act:
+            notes.insert(0, "<b>Model is off.</b> No backend can answer: /prts gets an offline notice. Press Start"
+                            + (", or switch on a backend under Backends..." if not need else "."))
+        return {"text": text, "color": color, "lit": color != GREY, "running": running, "need": need, "entries": entries,
+                "chain_html": chain_html, "notes": notes,
+                "login": bool(need) and all(state[service_route(s)][1] for s in need),
+                "states_text": {rid: STATE_TEXT.get(a, (a, None))[0].lower() for rid, a in act.items()}}
+
+    def toggle_model(self):
+        m = self.model_view()
+        if m["running"]:
+            for s in reversed(self.model_parts()):
+                if self.is_on(s):
+                    BACKEND.act("stop", s)
+            word = "stopping"
+        else:
+            for s in m["need"]:
+                BACKEND.act("start", s)
+            word = "starting"
+        QTimer.singleShot(300, self.refresh)
+        if not self.window.isVisible():
+            self.tray.showMessage("PRTS Control", f"Model: {word}...", QSystemTrayIcon.MessageIcon.Information, 2500)
+
+    def set_model_login(self, on):
+        need = self.model_view()["need"]
+        errors = []
+        for s in self.model_parts():
+            code, out = BACKEND.set_login(s, bool(on) and s in need)
+            if code != 0:
+                errors.append(f"{s['label']}: {out}")
+        if errors:
+            QMessageBox.warning(self.window, "PRTS Control", "Could not change start on login:\n" + "\n".join(errors))
+        self.refresh()
+
+    def edit_models(self):
+        parent = self.window if self.window.isVisible() else None
+        dlg = ModelDialog(parent, self.model_view()["states_text"])
+        if dlg.exec():
+            try:
+                write_models(dlg.values())
+            except OSError as e:
+                QMessageBox.warning(parent, "PRTS Control", f"Could not save the backends: {e}")
+        self.refresh()
+
+    def set_theme(self, name):
+        if name == THEME["name"]:
+            return
+        try:
+            save_setting("theme", name)
+        except OSError as e:
+            QMessageBox.warning(self.window, "PRTS Control", f"Could not save the look: {e}")
+        apply_theme(self.qapp, name)
+        for key, a in self.theme_actions.items():
+            a.setChecked(key == THEME["name"])
+        # Rebuild the windows so every font and colour follows the new look.
+        for w in self.log_windows.values():
+            w.close()
+            w.deleteLater()
+        self.log_windows = {}
+        visible = self.window.isVisible()
+        geo = self.window.geometry()
+        old = self.window
+        self.window = Window(self)
+        old.hide()
+        old.deleteLater()
+        if visible:
+            self.window.setGeometry(geo)
+            self.show_window()
+
     def set_login(self, s, on):
         code, out = BACKEND.set_login(s, on)
         if code != 0:
@@ -1653,10 +2204,7 @@ def main():
             pass
     qapp = QApplication(sys.argv)
     qapp.setApplicationName("PRTS Control")
-    qapp.setStyle("Fusion")  # the same look on Windows and Linux, styled below
-    qapp.setFont(ui_font(10))
-    qapp.setFont(ui_font(10), "QMenu")
-    qapp.setStyleSheet(STYLE)
+    apply_theme(qapp, theme_setting())  # PRTS (Fusion + STYLE, the same on Windows and Linux) or the desktop's own look
     qapp.setDesktopFileName("prts-control")
     qapp.setWindowIcon(app_icon())
     qapp.setQuitOnLastWindowClosed(False)

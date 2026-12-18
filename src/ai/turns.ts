@@ -8,6 +8,7 @@ import { readFileSync, writeFileSync, renameSync, mkdirSync } from 'fs'
 import { join, dirname } from 'path'
 import { CACHE_DIR } from '../paths.ts'
 import type { AiConfig, ApiBackend } from './config.ts'
+import type { Route, RouteHealth } from './routes.ts'
 import { complete, type Msg } from './providers.ts'
 import { errorText } from '../style.ts'
 import { loadImages, type ImageRef, type LoadedImage } from './images.ts'
@@ -131,16 +132,43 @@ export function splitForDiscord(text: string, limit = 1900): string[] {
 const lanes = new Map<string, Promise<unknown>>()
 const queues = new Map<string, Promise<unknown>>()
 
+/** Fallback options for one turn: the next routes in priority order, and how to hand a turn to the narrator. */
+export type TurnRoutes = {
+  /** Routes still to try after the first fails, best first. */
+  next: Route[]
+  health: RouteHealth
+  /** Sends the turn to the Claude Code narrator; false when it is not connected. */
+  toNarrator?: () => boolean
+}
+
 /** `recorded`: the user line is already in the history (it went to the narrator first, see recordUser). */
-export function handleApiTurn(ev: ChannelEvent, backend: ApiBackend, cfg: AiConfig, hooks: TurnHooks, send: Send, typing?: () => void, recorded = false): Promise<void> {
+export function handleApiTurn(
+  ev: ChannelEvent,
+  backend: ApiBackend,
+  cfg: AiConfig,
+  hooks: TurnHooks,
+  send: Send,
+  typing?: () => void,
+  recorded = false,
+  routes?: TurnRoutes & { first: Route },
+): Promise<void> {
   const key = keyOf(hooks, ev.meta)
   const prev = queues.get(key) ?? Promise.resolve()
-  const job = prev.then(() => runTurn(ev, backend, cfg, hooks, send, typing, recorded)).catch(e => log(`turn failed: ${e}`))
+  const job = prev.then(() => runTurn(ev, backend, cfg, hooks, send, typing, recorded, routes)).catch(e => log(`turn failed: ${e}`))
   queues.set(key, job)
   return job
 }
 
-async function runTurn(ev: ChannelEvent, backend: ApiBackend, cfg: AiConfig, hooks: TurnHooks, send: Send, typing: (() => void) | undefined, recorded: boolean): Promise<void> {
+async function runTurn(
+  ev: ChannelEvent,
+  backend0: ApiBackend,
+  cfg0: AiConfig,
+  hooks: TurnHooks,
+  send: Send,
+  typing: (() => void) | undefined,
+  recorded: boolean,
+  routes?: TurnRoutes & { first: Route },
+): Promise<void> {
   const chat_id = ev.meta.chat_id!
   const key = keyOf(hooks, ev.meta)
   const line = userLine(ev, hooks)
@@ -149,9 +177,15 @@ async function runTurn(ev: ChannelEvent, backend: ApiBackend, cfg: AiConfig, hoo
   const { system, maxTokens } = hooks.prompt(ev, msgs.map(x => x.content).join('\n'))
   typing?.()
   const tick = typing ? setInterval(typing, 8000) : null
-  const lane = backend === 'anthropic' ? 'anthropic' : cfg.baseUrl
-  let text: string
+  // Priority fallback: when a model call fails, the next route answers this same message.
+  const queue: Route[] = routes ? [routes.first, ...routes.next] : []
+  let route = queue.shift()
+  let backend = route && route.kind !== 'claude-code' ? route.kind : backend0
+  let cfg = route ? route.cfg : cfg0
+  let text = ''
   let sources = ''
+  for (;;) {
+  const lane = backend === 'anthropic' ? 'anthropic' : cfg.baseUrl
   try {
     // Images go with this message only. Say so in the text, so the model knows what it sees.
     const images: LoadedImage[] = cfg.vision === 'off' ? [] : await loadImages(ev.images)
@@ -187,8 +221,30 @@ async function runTurn(ev: ChannelEvent, backend: ApiBackend, cfg: AiConfig, hoo
         .slice(0, 3)
         .map(u => `<${u}>`)
         .join(' · ')}`
+    if (route) routes!.health.ok(route)
+    break
   } catch (e) {
     log(`model call failed: ${e}`)
+    if (route) {
+      routes!.health.failed(route, String(e))
+      let next = queue.shift()
+      // A narrator later in the list takes the turn as it is (the user line is already in the history).
+      while (next?.kind === 'claude-code') {
+        if (routes!.toNarrator?.()) {
+          if (tick) clearInterval(tick)
+          return
+        }
+        next = queue.shift()
+      }
+      if (next) {
+        route = next
+        backend = next.kind as ApiBackend
+        cfg = next.cfg
+        log(`falling back to ${next.label}`)
+        continue
+      }
+    }
+    if (tick) clearInterval(tick)
     await send(
       chat_id,
       errorText(
@@ -199,9 +255,9 @@ async function runTurn(ev: ChannelEvent, backend: ApiBackend, cfg: AiConfig, hoo
       ),
     )
     return
-  } finally {
-    if (tick) clearInterval(tick)
   }
+  }
+  if (tick) clearInterval(tick)
   if (text && hooks.clean) text = hooks.clean(ev, text)
   if (!text) text = '[PRTS] ...... No output was produced. Please try again.'
   push(key, { role: 'assistant', content: text })

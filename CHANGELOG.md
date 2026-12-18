@@ -2,7 +2,22 @@
 
 ## Unreleased
 
+### Added
+- Backend priority with fallback. `/prts` (and modules without their own setting) can use several
+  backends in order: the Claude narrator, the local model, a hosted OpenAI-compatible API
+  (`PRTS_REMOTE_BASE_URL`, `PRTS_REMOTE_MODEL`, `PRTS_REMOTE_API_KEY`) and the Anthropic API.
+  The first available one answers; when a model call fails, the next one answers that same
+  message and the failed one is skipped for `PRTS_ROUTE_RETRY` minutes (default 5). Set the
+  order with `PRTS_BACKENDS=claude-code,local,api,anthropic` or in PRTS Control; `PRTS_BACKEND`
+  still works as before. `/status` lists each backend in order with its state.
+- PRTS Control has one **Model** row instead of separate Local model and Claude narrator rows,
+  with **Backends...** to switch backends on and off and set their order (saved in
+  `cache/models.json`, which the bot re-reads at its next message).
+- PRTS Control has a **Look** switch: the PRTS theme or the normal windows of your desktop.
+
 ### Changed
+- An Anthropic backend without an API key is now skipped (with a note in `/status`) instead of
+  failing each message.
 - PRTS Control looks like PRTS (Linux and Windows alike): near-black panels, PRTS red like the
   bot's cards, amber for warnings and failures, a PRTS diamond on each row and in the tray icon
   (red = all running, amber = partly running or changing, grey = all off; it used to be green,
