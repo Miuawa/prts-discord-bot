@@ -19,17 +19,17 @@
     "screenshots": "bun tools/screenshots.ts"
   },
   "dependencies": {
-    "@anthropic-ai/sdk": "^1.14.0",
+    "@anthropic-ai/sdk": "^1.25.0",
     "@discordjs/voice": "^0.19.2",
-    "@modelcontextprotocol/sdk": "^1.0.0",
-    "@snazzah/davey": "^0.1.12",
-    "discord.js": "^14.14.0",
+    "@modelcontextprotocol/sdk": "^1.32.3",
+    "@snazzah/davey": "^0.2.1",
+    "discord.js": "^14.29.0",
     "opusscript": "^0.1.1",
-    "zod": "^4.3.6"
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@biomejs/biome": "1.9.4",
-    "@types/bun": "^1.1.0",
+    "@types/bun": "^1.5.0",
     "typescript": "^5.6.0"
   }
 }
